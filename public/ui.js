@@ -7,9 +7,11 @@ const icon=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="$
 const SYM={hindi:'अ',english:'Aa',maths:'π',science:'⚛\uFE0E',it:'</>',sst:'§'};
 
 /* ---------- saved preferences (this device) ---------- */
-let UI={palette:'indigo',mode:'',subjectColor:true,days:[],last:null};
+let UI={palette:'mono',mode:'',subjectColor:false,days:[],last:null};
 try{Object.assign(UI,JSON.parse(localStorage.getItem('boardready.ui')||'{}'))}catch(e){}
 const keep=()=>{try{localStorage.setItem('boardready.ui',JSON.stringify(UI))}catch(e){}};
+/* Graphite became the default: move devices still on the old default, keep any other chosen theme */
+if(!UI.v2){if(UI.palette==='indigo')UI.palette='mono';UI.subjectColor=false;UI.v2=1;keep()}
 
 /* ---------- colour themes: [name, light bg, dark bg, light accent, dark accent, orb1, orb2, orb3] ---------- */
 const PAL={
@@ -27,7 +29,7 @@ const lum=h=>[1,3,5].map(i=>{const c=parseInt(h.slice(i,i+2),16)/255;return c<=.
 const page=()=>(location.hash||'#home').slice(1).split('/');
 function paint(){
   if(UI.mode)root.dataset.theme=UI.mode;else delete root.dataset.theme;
-  const d=isDark(),p=PAL[UI.palette]||PAL.indigo,[h,a]=page(),s=UI.subjectColor&&SUBJECTS.find(x=>x.id===(h==='insights'?a:h));
+  const d=isDark(),p=PAL[UI.palette]||PAL.mono,[h,a]=page(),s=UI.subjectColor&&SUBJECTS.find(x=>x.id===(h==='insights'?a:h));
   let acc=d?p[4]:p[3],orbs=p.slice(5),bg=d?p[2]:p[1];
   if(s){acc=mix(s.color,d?'#ffffff':'#000000',d?.35:.25);orbs=[s.color,mix(s.color,'#ffffff',.4),mix(s.color,d?'#000000':'#ffffff',.25)]}
   const set=(k,v)=>root.style.setProperty(k,v);
@@ -44,7 +46,7 @@ function pop(id,btn,html){
   el.style.left=Math.max(10,Math.min(r.left+r.width/2-el.offsetWidth/2,innerWidth-el.offsetWidth-10))+'px';
 }
 const tiles=()=>`<div class="tiles">${mine().map(s=>`<a class="tile" href="#${s.id}" style="--sc:${s.color}">${ring(stat(s).pct,s.color)}<span>${short(s)}</span></a>`).join('')}</div>`;
-const themeHtml=()=>`<h3>Colour theme</h3><div class="swatches">${Object.entries(PAL).map(([k,p])=>`<button type="button" class="sw" data-pal="${k}" aria-pressed="${UI.palette===k}"><i style="background:linear-gradient(135deg,${p[3]},${p[6]})"></i>${p[0]}</button>`).join('')}</div>
+const themeHtml=()=>`<h3>Colour theme</h3><div class="swatches">${Object.entries(PAL).sort((a,b)=>(b[0]==='mono')-(a[0]==='mono')).map(([k,p])=>`<button type="button" class="sw" data-pal="${k}" aria-pressed="${UI.palette===k}"><i style="background:linear-gradient(135deg,${p[3]},${p[6]})"></i>${p[0]}</button>`).join('')}</div>
  <div class="seg">${[['','Auto'],['light','Light'],['dark','Dark']].map(([k,l])=>`<button type="button" data-mode="${k}" aria-pressed="${UI.mode===k}">${l}</button>`).join('')}</div>
  <label class="chk2"><input type="checkbox" id="subcol" ${UI.subjectColor?'checked':''}>Use each subject's colour on its pages</label>`;
 
@@ -64,7 +66,7 @@ function moveSlider(){
   const to=a&&a.offsetWidth?[a.offsetLeft,a.offsetWidth]:null;
   const put=v=>{s.style.transform=`translateX(${v[0]}px)`;s.style.width=v[1]+'px'};
   if(lastPill){s.style.transition='none';put(lastPill);s.offsetWidth;s.style.transition=''}
-  if(to){put(to);lastPill=to}
+  if(to){put(to);lastPill=to}else{s.style.width='0px';lastPill=null}
 }
 renderTabs=drawNav;
 
@@ -207,3 +209,121 @@ document.fonts&&document.fonts.ready.then(()=>{lastPill=null;moveSlider()});
 /* line icon instead of the emoji in the signed-out account button */
 (function(){const old=updateAcct;updateAcct=function(){old();const a=document.querySelector('#acct .ai');
   if(a&&!USER)a.innerHTML='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6"/></svg>'};updateAcct()})();
+
+/* ========== compact pages: Plan, Papers, Insights, Account ========== */
+(function(){
+const OPEN={};
+const fold=(key,head,body,open,cls)=>`<details class="fold glass ${cls||''}" data-f="${key}" ${(key in OPEN?OPEN[key]:open)?'open':''}><summary>${head}</summary><div class="fbody">${body}</div></details>`;
+document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.f;if(k)OPEN[k]=e.target.open},true);
+const title=(t,s)=>`<div class="ph"><h1>${t}</h1>${s?`<p>${s}</p>`:''}</div>`;
+const ext=(label,url,cls)=>`<a class="${cls||'mini'}" href="${url}" target="_blank" rel="noopener">${label}</a>`;
+const row=(main,sub,acts)=>`<div class="lr"><div><b>${main}</b>${sub?`<small>${sub}</small>`:''}</div><div class="la">${acts||''}</div></div>`;
+const planSeg=h=>`<div class="seg planseg"><a href="#schedule" ${h==='schedule'?'aria-current="page"':''}>Schedule</a><a href="#roadmap" ${h==='roadmap'?'aria-current="page"':''}>Roadmap</a></div>`;
+const pills=(attr,sel,href)=>`<div class="pills">${mine().map(s=>href?`<a href="${href(s)}" style="--sc:${s.color}" ${s.id===sel?'aria-current="page"':''}><i></i>${short(s)}</a>`:`<button type="button" ${attr}="${s.id}" style="--sc:${s.color}" ${s.id===sel?'aria-current="page"':''}><i></i>${short(s)}</button>`).join('')}</div>`;
+
+/* ---------- Plan: schedule ---------- */
+schedule=function(){
+  const today=new Date(new Date().toDateString());let next=null;
+  const SC=SCHED.filter(r=>mine().some(s=>s.id===r[0]));
+  const rows=SC.map(([id,d,t,label],i)=>{const s=SUBJECTS.find(x=>x.id===id),dt=new Date(d+'T00:00:00'),n=Math.round((dt-today)/864e5),x=stat(s);
+    const isNext=n>=0&&!next;if(isNext)next=id;
+    const gap=i?Math.round((dt-new Date(SC[i-1][1]+'T00:00:00'))/864e5)-1:0;
+    const when=n>0?`in ${n} day${n>1?'s':''}`:n===0?'today':'done';
+    return fold('ex-'+id,`<span class="date"><b>${dt.getDate()}</b>${dt.toLocaleDateString('en-IN',{month:'short'})}</span>
+      <span class="grow"><b>${s.name}</b>${isNext?' <span class="tag">Next</span>':''}<small>${when} · ${x.pct}% prepared</small><span class="bar"><i style="width:${x.pct}%"></i></span></span>`,
+      `<p>${label}</p><p>${dt.toLocaleDateString('en-IN',{weekday:'long'})}, ${t}${gap>0?` · ${gap} free day${gap>1?'s':''} before it`:''}</p>
+       <div class="la">${ext('Detailed syllabus',SYL[id])}<a class="mini" href="#${id}">Open chapters</a></div>`,isNext,'exam')}).join('');
+  return planSeg('schedule')+title('Exam schedule','CBSE Class 10 · 2027 · papers start 10:30 AM')+`<div class="stack timeline">${rows}</div>
+  <p class="foot">Dates and timings follow the CBSE Class 10 date sheet released in November 2026. IT is a 2-hour paper (10:30 AM to 12:30 PM). CBSE also plans a second board exam window in May 2027. Always confirm on ${ext('cbse.gov.in','https://www.cbse.gov.in/','plain')}.</p>`;
+};
+
+/* ---------- Plan: roadmap ---------- */
+roadmap=function(){
+  const dl=daysLeft();
+  const base=[
+   ['Learn','Cover every chapter once',['Read the NCERT chapter, then solve all in-text and exercise questions.','Make short notes and formula or date sheets.','Tick "Study" the day you finish a chapter.'],.5],
+   ['Practise','Question-by-question work',['Solve NCERT exemplar and chapter-wise questions.','Attempt CBSE sample papers by subject.','Tick "Practise" once you can solve without looking.'],.2],
+   ['Revise','Second and third pass',['Revise from your own notes only.','Redo the questions you got wrong.','Tick "Revise" when a chapter feels easy.'],.2],
+   ['Mock tests','Full papers in exam timing',['One full sample paper per day in 3 hours.','Check with the marking scheme and fix weak spots.','Sleep well and keep the last two days light.'],.1]];
+  let acc=0;const t=new Date(new Date().toDateString());
+  const phases=base.map((p,i)=>{let when=Math.round(p[3]*100)+'% of your time';
+    if(dl>0){const n=Math.max(1,Math.round(dl*p[3])),a=new Date(+t+acc*864e5);acc+=n;when=`${fmt(a)} to ${fmt(new Date(+t+(acc-1)*864e5))} · ${n} days`}
+    return fold('ph-'+i,`<span class="step-no">${i+1}</span><span class="grow"><b>${p[0]}</b><small>${when}</small></span>`,`<p><b>${p[1]}</b></p><ul>${p[2].map(x=>`<li>${x}</li>`).join('')}</ul>`,i===0)}).join('');
+  const rem=mine().map(s=>{const x=stat(s),todo=x.n-x.full;return`<a class="lr" href="#${s.id}" style="--sc:${s.color}"><div><b>${s.name}</b><small>${todo} of ${x.n} chapters left${dl>0?` · ${(todo/dl*7).toFixed(1)} per week needed`:''}</small><span class="bar"><i style="width:${x.pct}%"></i></span></div><b>${x.pct}%</b></a>`}).join('');
+  return planSeg('roadmap')+title('Roadmap',dl>0?`${dl} days until ${fmt(new Date(S.exam+'T00:00:00'))}. Phases are scaled to your date.`:'Set your exam date on the Home page to scale this plan to your calendar.')+
+  `<div class="stack">${phases}</div><h2 class="h">Where you stand</h2><section class="list glass">${rem}</section>`;
+};
+
+/* ---------- Papers ---------- */
+let QB='';
+paperRows=sid=>PAPERS[sid].sqp.map(([n,a,b])=>row(esc(n),'2026-27',ext('Paper',a,'mini solid')+ext('Marking scheme',b))).join('');
+const pyqRows=sid=>PAPERS[sid].pyq.map(([n,u])=>row(esc(n),'',ext(/\.pdf$/.test(u)?'PDF':'ZIP',u))).join('');
+const ZIP='<p class="foot">CBSE publishes most previous year papers as a ZIP for each exam. Open the ZIP on your phone or computer to get the PDFs. These links go straight to the official files on cbse.gov.in.</p>';
+qbank=function(){
+  if(!mine().some(s=>s.id===QB))QB=mine()[0].id;
+  const s=SUBJECTS.find(x=>x.id===QB),P=PAPERS[QB];
+  const links=[['Sample question papers 2026-27','Latest SQPs and marking schemes for the 2027 board exam, all subjects.',SQP],['Syllabus and curriculum','Official curriculum PDFs: pattern, marks per unit and internal assessment.',CBSE],['Science curriculum PDF','Direct link to the Class 10 Science syllabus for 2026-27.',SCI_SYL],['Main CBSE site','Date sheets, circulars and notices for board exams.','https://www.cbse.gov.in/']];
+  return title('Papers','Every paper is hosted by CBSE.')+pills('data-qb',QB)+
+  `<section class="list glass"><h3>Sample paper</h3>${paperRows(QB)}${P.sqpNote?`<p class="foot">${esc(P.sqpNote)}</p>`:''}</section>`+
+  fold('pyq',`<span class="grow"><b>Previous year papers (PYQ)</b><small>${s.name} · ${P.pyq.length} downloads</small></span>`,pyqRows(QB)+ZIP+`<a class="mini" href="#insights/${QB}/papers">Open in Insights</a>`,true)+
+  fold('qhow','<span class="grow"><b>How to practise a paper</b></span>','<ol><li>Open the sample question papers page.</li><li>Choose your subject (Hindi A, English Language &amp; Literature, Mathematics Standard or Basic, Science, IT 402, Social Science).</li><li>Download both the paper and its marking scheme.</li><li>Solve in 3 hours, then check with the scheme.</li></ol>')+
+  fold('qlinks','<span class="grow"><b>Official CBSE links</b></span>',links.map(([a,b,u])=>row(a,b,ext('Open',u))).join('')+`<p><b>Sample paper list by subject</b></p><div class="la">${SUBJECTS.map(x=>ext(short(x),SQP)).join('')}</div><p class="foot">All six open the same CBSE class X page, where each subject has its own paper and marking scheme.</p>`)+
+  `<p class="foot">This site only links to CBSE. If a link moves, search "CBSE Academic sample question papers class X" and use the cbseacademic.nic.in result.</p>`;
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-qb]');if(b){QB=b.dataset.qb;route()}});
+
+/* ---------- Insights ---------- */
+const oIns=insights;
+insights=function(sid,tab){
+  if(!sid||!INS[sid])return title('Exam insights','Pattern, important topics, trends and PDFs')+
+    `<section class="list glass">${mine().map(s=>{const d=INS[s.id],a=d.ch.filter(c=>c.t==='A').length;return`<a class="lr" href="#insights/${s.id}/pattern" style="--sc:${s.color}"><div><b><i class="dot"></i>${s.name}</b><small>${d.ch.length} chapters analysed · ${a} must-do</small></div><span class="chev">›</span></a>`}).join('')}</section>`+
+    fold('ihow','<span class="grow"><b>How to use Insights</b></span>','<ol><li>Pick a subject.</li><li>See the paper pattern and which chapters carry the most marks.</li><li>Open a chapter to see what was asked, how often, and how to prepare it.</li><li>Use Must-do topics for the last weeks, and download papers and PYQs.</li></ol>')+
+    `<p class="foot">This analysis is compiled by BoardReady from the CBSE blueprint and the pattern of recent board and sample papers. Marks are typical ranges, not official figures, and CBSE can change the pattern. Always check the latest sample paper and syllabus.</p>`;
+  const tmp=document.createElement('div');tmp.innerHTML=oIns(sid,tab);
+  const s=SUBJECTS.find(x=>x.id===sid),cur=['pattern','chapters','must','papers'].includes(tab)?tab:'pattern';
+  tmp.querySelector('.chips').outerHTML=pills('',sid,o=>`#insights/${o.id}/${cur}`);
+  tmp.querySelector('.subj-head').outerHTML=title(s.name,`${INS[sid].ch.length} chapters analysed · <a href="#insights">All subjects</a>`);
+  const seg=tmp.querySelector('.itabs');seg.className='seg itabseg';
+  seg.querySelectorAll('a').forEach(a=>{a.className='';a.textContent={'Paper pattern':'Pattern','Must-do topics':'Must-do','Papers (PDF)':'Papers'}[a.textContent]||a.textContent});
+  return tmp.innerHTML;
+};
+insPattern=function(s){
+  const d=INS[s.id],p=d.pattern,umax=Math.max(...p.units.map(u=>u[1]));
+  const chs=d.ch.map(c=>[c.n,avgM(c.m),c.t]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),cmax=Math.max(...chs.map(x=>x[1]));
+  const h=(a,b)=>`<span class="grow"><b>${a}</b><small>${b}</small></span>`;
+  return fold('p-table-'+s.id,h('Question paper pattern',p.rows.length+' rows'),`<p>${esc(p.note)}</p><div class="tbl"><table><thead><tr><th>Section</th><th>Type of question</th><th>Questions × marks</th><th>Marks</th></tr></thead><tbody>${p.rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,true)+
+   fold('p-unit-'+s.id,h('Marks by unit','approximate'),p.units.map(u=>insBar(u[0],u[1],umax)).join(''),true)+
+   fold('p-ch-'+s.id,h('Chapter weightage','typical marks · shade = priority'),chs.map(x=>insBar(x[0],x[1],cmax,x[2])).join(''))+
+   fold('p-tr-'+s.id,h('Trends from recent papers',d.trend.length+' points'),`<ul>${d.trend.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`);
+};
+insMust=function(s){
+  const d=INS[s.id],hi=s.hi?'hi':'';
+  return fold('m-about','<span class="grow"><b>About must-do topics</b></span>',`<p>These chapters carry the most marks and their topics have appeared in almost every recent paper. No one can promise a particular question, so treat this as "very high chance", and still cover the rest. Videos open YouTube search for that chapter. Channels that cover the CBSE syllabus well: ${esc(d.channels)}.</p>`)+
+  d.ch.filter(c=>c.t==='A').sort((a,b)=>avgM(b.m)-avgM(a.m)).map((c,i)=>{const t=c.hot.filter(h=>h.f===3);
+    return fold('m-'+s.id+i,`<span class="grow"><b class="${hi}">${esc(c.n)}</b><small>${/\d/.test(c.m)?esc(c.m)+' marks':esc(c.m)}</small></span>`,
+    `<ul class="hot">${(t.length?t:c.hot.filter(h=>h.f>=2)).map(h=>topicLi(s,h)).join('')}</ul>${c.prep?`<p class="${hi}"><b>How to prepare:</b> ${esc(c.prep)}</p>`:''}${vids(s,c)}`,i===0)}).join('');
+};
+insPapers=function(s){
+  const P=PAPERS[s.id];
+  return`<section class="list glass"><h3>Sample paper 2026-27</h3>${paperRows(s.id)}${P.sqpNote?`<p class="foot">${esc(P.sqpNote)}</p>`:''}</section>`+
+   fold('ip-'+s.id,`<span class="grow"><b>Previous year papers (PYQ)</b><small>${P.pyq.length} downloads</small></span>`,pyqRows(s.id)+ZIP,true)+
+   `<section class="list glass">${row('Detailed syllabus 2026-27','',ext('PDF',SYL[s.id]))}</section>`;
+};
+
+/* ---------- Account: fold the long sections (same forms and buttons inside) ---------- */
+function tidyAccount(){
+  if(page()[0]!=='account'||!USER)return;
+  document.querySelectorAll('#view section.auth').forEach(sec=>{
+    const h=sec.querySelector(':scope>h2');if(!h)return;
+    const name=h.textContent,key='acc-'+name,d=document.createElement('details');d.className='fold glass auth-fold';d.dataset.f=key;
+    d.open=key in OPEN?OPEN[key]:(name==='Sign-in'&&!USER.hasGoogle);
+    d.innerHTML=`<summary><span class="grow"><b>${name}</b></span></summary><div class="fbody"></div>`;
+    h.remove();d.lastChild.append(...sec.childNodes);sec.replaceWith(d);
+  });
+}
+const page=()=>(location.hash||'#home').slice(1).split('/');
+const oRoute=route;
+route=function(){oRoute();const h=page()[0];$view().dataset.page=h;tidyAccount();if(document.querySelector('.auth-fold'))renderGoogle()};
+const $view=()=>document.getElementById('view');
+route();
+})();
