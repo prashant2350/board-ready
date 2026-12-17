@@ -11,12 +11,15 @@ const { MONGODB_URI, JWT_SECRET, GOOGLE_CLIENT_ID, PORT = 3000 } = process.env;
 // Admins: comma-separated emails in ADMIN_EMAILS. Leave empty to turn the admin panel off.
 const ADMINS = (process.env.ADMIN_EMAILS || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
 const isAdmin = u => !!u && ADMINS.includes(u.email);
-if (!MONGODB_URI || !JWT_SECRET) {
-  console.error('Missing MONGODB_URI or JWT_SECRET. Copy .env.example to .env and fill it in.');
+// Migration switch: while 'on', students with an OLD email+password account can log in once to connect Google.
+// Set LEGACY_LOGIN=off (no redeploy of code needed) when everyone has moved over.
+const LEGACY_LOGIN = (process.env.LEGACY_LOGIN || 'on').toLowerCase() !== 'off';
+if (!MONGODB_URI || !JWT_SECRET || !GOOGLE_CLIENT_ID) {
+  console.error('Missing MONGODB_URI, JWT_SECRET or GOOGLE_CLIENT_ID. Copy .env.example to .env and fill it in (Google is now the only sign-in).');
   process.exit(1);
 }
-// Google sign-in is optional: without a client id the button is simply hidden
-const gClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
+// Google is the only way to sign in, so the client id is required (checked above)
+const gClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 // progress is stored as a JSON string: chapter names contain spaces/punctuation, which makes poor Mongo field names
 const User = mongoose.model('User', new mongoose.Schema({
@@ -79,22 +82,9 @@ const auth = async (req, res, next) => {
   } catch { res.status(401).json({ error: 'Please log in again.' }); }
 };
 
-app.post('/api/signup', authLimit, async (req, res) => {
-  try {
-    const name = String(req.body.name || '').trim(), email = String(req.body.email || '').trim().toLowerCase(), password = String(req.body.password || '');
-    if (!name) return res.status(400).json({ error: 'Please enter your name.' });
-    if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'Please enter a valid email.' });
-    if (password.length < 6 || password.length > 100) return res.status(400).json({ error: 'Password must be 6 to 100 characters.' });
-    const u = await User.create({ name: name.slice(0, 60), email, password: await bcrypt.hash(password, 10) });
-    res.status(201).json({ token: sign(u), user: view(u), progress: prog(u) });
-  } catch (e) {
-    if (e.code === 11000) return res.status(409).json({ error: 'That email already has an account. Try logging in.' });
-    console.error(e); res.status(500).json({ error: 'Server error. Please try again.' });
-  }
-});
-
 app.post('/api/login', authLimit, async (req, res) => {
   try {
+    if (!LEGACY_LOGIN) return res.status(410).json({ error: 'Email login has ended. Please continue with Google.' });
     const u = await User.findOne({ email: String(req.body.email || '').trim().toLowerCase() });
     if (u && !u.password) return res.status(401).json({ error: 'This account uses Google sign-in. Please use the Google button.' });
     if (!u || !(await bcrypt.compare(String(req.body.password || ''), u.password))) return res.status(401).json({ error: 'Wrong email or password.' });
@@ -102,7 +92,7 @@ app.post('/api/login', authLimit, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ error: 'Server error. Please try again.' }); }
 });
 
-app.get('/api/config', (req, res) => res.json({ googleClientId: GOOGLE_CLIENT_ID || null }));
+app.get('/api/config', (req, res) => res.json({ googleClientId: GOOGLE_CLIENT_ID, legacyLogin: LEGACY_LOGIN }));
 
 // Sign in / sign up with Google (ID token from Google Identity Services, verified server-side)
 app.post('/api/auth/google', authLimit, async (req, res) => {
@@ -150,33 +140,14 @@ app.put('/api/profile', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.put('/api/password', auth, authLimit, async (req, res) => {
-  try {
-    const next = String(req.body.next || '');
-    if (next.length < 6 || next.length > 100) return res.status(400).json({ error: 'New password must be 6 to 100 characters.' });
-    if (req.user.password && !(await bcrypt.compare(String(req.body.current || ''), req.user.password))) return res.status(401).json({ error: 'Current password is wrong.' });
-    req.user.password = await bcrypt.hash(next, 10);
-    await req.user.save();
-    res.json({ user: view(req.user) });
-  } catch (e) { fail(res, e); }
-});
-
 app.post('/api/profile/google', auth, authLimit, async (req, res) => {
   try {
     const p = await verifyGoogle(req.body.credential);
     const other = await User.findOne({ googleId: p.sub });
     if (other && other.id !== req.user.id) return res.status(409).json({ error: 'That Google account is already linked to another BoardReady account.' });
     req.user.googleId = p.sub;
+    req.user.password = undefined; // Google now proves who they are, so retire the old password
     const pic = safePicture(p.picture); if (pic) req.user.picture = pic;
-    await req.user.save();
-    res.json({ user: view(req.user) });
-  } catch (e) { fail(res, e); }
-});
-
-app.delete('/api/profile/google', auth, async (req, res) => {
-  try {
-    if (!req.user.password) return res.status(400).json({ error: 'Set a password first, so you can still log in.' });
-    req.user.googleId = undefined;
     await req.user.save();
     res.json({ user: view(req.user) });
   } catch (e) { fail(res, e); }

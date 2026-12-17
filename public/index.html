@@ -200,7 +200,7 @@ ul.tr{margin:0;padding-left:18px;display:grid;gap:6px;color:var(--muted);font-si
 .insf{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.insf input[type=search]{font:inherit;font-size:16px;color:var(--fg);background:var(--glass-strong);border:1px solid var(--edge);border-radius:999px;padding:8px 14px;min-width:0;flex:1 1 100%}
 .pl{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 @media (max-width:640px){.pl{grid-template-columns:1fr}.wb{grid-template-columns:1fr auto}.wb .wt{grid-column:1/-1;order:3}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}details.legacy{border-top:1px solid var(--line);padding-top:12px}details.legacy summary{cursor:pointer;font-size:13.5px;color:var(--muted)}
 </style>
 
 <div class="orbs" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -212,7 +212,7 @@ ul.tr{margin:0;padding-left:18px;display:grid;gap:6px;color:var(--muted);font-si
   </header>
   <main id="view"></main>
   <footer>
-    <span id="syncmsg"></span>
+    <span><span id="syncmsg"></span> <a href="/privacy.html">Privacy Policy</a> · <a href="/terms.html">Terms</a></span>
     <span><button class="ghost" id="export" type="button">Copy backup</button> <button class="ghost" id="reset" type="button">Reset progress</button></span>
   </footer>
 </div>
@@ -482,7 +482,7 @@ function schedule(){
 }
 
 /* ---------- account + cloud sync (MongoDB via the Node server) ---------- */
-let TOKEN=null,USER=null,pushT=null,authMode='login',GCID=null,gInit=false,NOTICE='';
+let TOKEN=null,USER=null,pushT=null,GCID=null,LEGACY=false,gInit=false,NOTICE='';
 try{TOKEN=localStorage.getItem('boardready.token');USER=JSON.parse(localStorage.getItem('boardready.user')||'null')}catch(e){}
 const store=()=>{try{TOKEN?localStorage.setItem('boardready.token',TOKEN):localStorage.removeItem('boardready.token');USER?localStorage.setItem('boardready.user',JSON.stringify(USER)):localStorage.removeItem('boardready.user')}catch(e){}};
 const api=async(p,o={})=>{const r=await fetch('/api'+p,{...o,headers:{'Content-Type':'application/json',...(TOKEN?{Authorization:'Bearer '+TOKEN}:{})}});const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'Something went wrong');e.status=r.status;throw e}return j};
@@ -507,22 +507,17 @@ function account(){
         ${SUBJECTS.map(s=>`<label class="chk"><input type="checkbox" name="subjects" value="${s.id}" ${(USER.subjects||[]).includes(s.id)?'checked':''}>${s.name}</label>`).join('')}</fieldset>
       <label>Target in boards, % (optional)<input name="target" type="number" inputmode="numeric" min="0" max="100" step="1" value="${USER.target==null?'':USER.target}"></label>
       <div class="err" id="profmsg" role="status"></div><button class="btn" type="submit">Save profile</button></form></section>
-    <section class="auth glass"><h2>Sign-in methods</h2>
-      ${showG?`<div class="row"><b>Google</b>${USER.hasGoogle?`<span class="sub">Connected</span>${USER.hasPassword?'<button class="ghost" id="unlinkg" type="button">Disconnect</button>':''}`:''}</div>${USER.hasGoogle?'':'<div data-gbtn="link" class="gbtn"></div>'}<div class="err" id="gmsg" role="status"></div>`:''}
-      <div class="sub"><b>Password</b> · ${USER.hasPassword?'change it below':'you sign in with Google. Set a password if you also want to log in with your email.'}</div>
-      <form id="pwform" class="auth-f" novalidate><input name="username" value="${esc(USER.email)}" autocomplete="username" hidden>
-        ${USER.hasPassword?'<input name="current" type="password" placeholder="Current password" autocomplete="current-password" required>':''}
-        <input name="next" type="password" placeholder="New password (min 6 characters)" autocomplete="new-password" required>
-        <div class="err" id="pwmsg" role="status"></div><button class="btn" type="submit">${USER.hasPassword?'Change password':'Set password'}</button></form></section>
+    <section class="auth glass"><h2>Sign-in</h2>
+      ${USER.hasGoogle?'<div class="row"><b>Google</b><span class="sub">Connected ✓ You sign in with Google.</span></div>':`<div class="sub"><b>Connect your Google account</b> to keep your progress safe. Email and password sign-in is being retired, and your old password is removed once Google is connected.</div>${GCID?'<div data-gbtn="link" class="gbtn"></div>':''}`}
+      <div class="err" id="gmsg" role="status"></div></section>
     <section class="auth glass"><h2>Account</h2>${USER.isAdmin?'<a class="btn" href="#admin" style="text-align:center">Open admin panel</a>':''}<button class="btn" id="logout" type="button">Log out</button>
       ${USER.hasPassword?'<input id="delpw" type="password" placeholder="Password (needed to delete)" autocomplete="current-password">':''}
       <div class="err" id="delmsg" role="alert"></div><button class="ghost danger" id="delacct" type="button">Delete my account</button></section>`;
   }
-  const su=authMode==='signup';
-  return`<section class="auth glass"><h2>${su?'Create your account':'Log in'}</h2><div class="sub">Save your progress and see it again every time you log in.</div>
-  ${GCID?`<div data-gbtn="${su?'signup':'login'}" class="gbtn"></div><div class="or">or use your email</div>`:''}
-  <form id="authform" class="auth-f" novalidate>${su?'<input name="name" placeholder="Your name" autocomplete="name" required maxlength="60">':''}<input name="email" type="email" placeholder="Email" autocomplete="email" required><input name="password" type="password" placeholder="Password (min 6 characters)" autocomplete="${su?'new-password':'current-password'}" required><div class="err" id="autherr" role="alert"></div><button class="btn" type="submit">${su?'Sign up':'Log in'}</button></form>
-  <button class="ghost" id="swap" type="button">${su?'I already have an account':'New here? Create an account'}</button></section>`;
+  return`<section class="auth glass"><h2>Log in or sign up</h2><div class="sub">Continue with your Google account. New students get an account automatically, and your progress is saved so it is here whenever you log in.</div>
+  ${GCID?'<div data-gbtn="login" class="gbtn"></div>':'<div class="err">Google sign-in is not set up on this server yet.</div>'}<div class="err" id="autherr" role="alert"></div><div class="sub" style="text-align:center">By continuing, you agree to the <a href="/terms.html">Terms of Service</a> and <a href="/privacy.html">Privacy Policy</a>.</div>
+  ${LEGACY?`<details class="legacy"><summary>I have an older account with email and password</summary><div class="sub" style="margin:8px 0">Log in once with your old details, then connect Google. Your progress is kept.</div>
+  <form id="authform" class="auth-f" novalidate><input name="email" type="email" placeholder="Old account email" autocomplete="email" required><input name="password" type="password" placeholder="Old password" autocomplete="current-password" required><div class="err" id="legacyerr" role="alert"></div><button class="btn" type="submit">Log in with email</button></form></details>`:''}</section>`;
 }
 /* ---------- Google Identity Services ---------- */
 function renderGoogle(){
@@ -537,7 +532,7 @@ async function onGoogle(r){
     const j=await api(linking?'/profile/google':'/auth/google',{method:'POST',body:JSON.stringify({credential:r.credential})});
     if(linking){USER=j.user;store();route();say('gmsg','Google connected ✓',1)}
     else{TOKEN=j.token;USER=j.user;store();applyServer(j.progress);
-      if(j.passwordReset){NOTICE='We linked Google to your existing account and removed its old password for safety. You can set a new password below if you want one.';location.hash='#account'}else location.hash='#home';
+      if(j.passwordReset){NOTICE='We linked Google to your existing account. Your progress is kept and the old password was removed.';location.hash='#account'}else location.hash='#home';
       route()}
   }catch(x){say(linking?'gmsg':'autherr',x.status?x.message:'Cannot reach the server. Check your connection.')}
 }
@@ -551,31 +546,29 @@ function updateAcct(){const b=document.getElementById('acct');if(!b)return;b.rep
   const an=document.createElement('span');an.className='an';an.textContent=USER?USER.name.split(' ')[0]:'Log in';b.append(an);b.setAttribute('aria-label',USER?'Account: '+USER.name:'Log in')}
 const wipeLocal=()=>{S.done={};try{localStorage.removeItem('boardready.v1')}catch(x){}};
 document.addEventListener('click',async e=>{const t=e.target;
-  if(t.id==='swap'){authMode=authMode==='login'?'signup':'login';route()}
   if(t.closest&&t.closest('#acct'))location.hash='#account';
   if(t.id==='logout'){wipeLocal();if(window.google&&google.accounts)google.accounts.id.disableAutoSelect();logout()}
-  if(t.id==='unlinkg'){try{const j=await api('/profile/google',{method:'DELETE'});USER=j.user;store();route();say('gmsg','Google disconnected.',1)}catch(x){say('gmsg',x.status?x.message:'Cannot reach the server.')}}
   if(t.id==='delacct'){
     if(!t.dataset.armed){t.dataset.armed=1;t.textContent='Tap again to permanently delete';setTimeout(()=>{delete t.dataset.armed;t.textContent='Delete my account'},4000);return}
     try{await api('/account',{method:'DELETE',body:JSON.stringify({password:(document.getElementById('delpw')||{}).value||''})});wipeLocal();logout();location.hash='#home';msg('Your account was deleted.')}
     catch(x){say('delmsg',x.status?x.message:'Cannot reach the server.');delete t.dataset.armed;t.textContent='Delete my account'}
   }});
-const FORMS={authform:'autherr',profform:'profmsg',pwform:'pwmsg'};
+const FORMS={authform:'legacyerr',profform:'profmsg'};
 document.addEventListener('submit',async e=>{const id=e.target.id;if(!FORMS[id])return;e.preventDefault();
   const fd=new FormData(e.target),f=Object.fromEntries(fd);if(id==='profform')f.subjects=fd.getAll('subjects');const b=e.target.querySelector('button[type=submit]');say(FORMS[id],'');b.disabled=true;
   try{
-    if(id==='authform'){const j=await api(authMode==='signup'?'/signup':'/login',{method:'POST',body:JSON.stringify(f)});TOKEN=j.token;USER=j.user;store();applyServer(j.progress);location.hash='#home';route()}
+    if(id==='authform'){const j=await api('/login',{method:'POST',body:JSON.stringify(f)});TOKEN=j.token;USER=j.user;store();applyServer(j.progress);NOTICE='Welcome back. Connect your Google account below to keep your progress. Email login is being retired.';location.hash='#account';route()}
     else if(id==='profform'){const j=await api('/profile',{method:'PUT',body:JSON.stringify(f)});USER=j.user;store();route();say('profmsg','Profile saved ✓',1)}
-    else{const j=await api('/password',{method:'PUT',body:JSON.stringify(f)});USER=j.user;store();route();say('pwmsg','Password updated ✓',1)}
   }catch(x){say(FORMS[id],x.status?x.message:'Cannot reach the server. Check your connection.');b.disabled=false}});
 
+const linkBanner=h=>USER&&!USER.hasGoogle&&GCID&&h!=='account'?`<div class="note glass"><b>Keep your progress safe.</b> Connect your Google account now. Email sign-in is being retired, and after that only Google works.<div data-gbtn="link" class="gbtn" style="margin-top:8px"></div><div class="err" id="gmsg" role="status"></div></div>`:'';
 /* ---------- router ---------- */
 const navList=()=>[['home','Home'],['schedule','Schedule'],...mine().map(s=>[s.id,s.name==='Information Technology'?'IT':s.name==='Mathematics'?'Maths':s.name]),['roadmap','Roadmap'],['insights','Insights'],['question-bank','Question bank'],...(USER&&USER.isAdmin?[['admin','Admin']]:[])];
 function route(){
   const P=(location.hash||'#home').slice(1).split('/'),h=P[0];
   const s=SUBJECTS.find(x=>x.id===h);
   const NAV=navList();document.getElementById('nav').innerHTML=NAV.map(([id,l])=>`<a href="#${id}" ${id===h||(!NAV.some(n=>n[0]===h)&&h!=='account'&&id==='home')?'aria-current="page"':''}>${l}</a>`).join('');
-  document.getElementById('view').innerHTML=`<div style="display:flex;flex-direction:column;gap:16px">${s?subject(s):h==='admin'?admin():h==='insights'?insights(P[1],P[2]):h==='roadmap'?roadmap():h==='question-bank'?qbank():h==='schedule'?schedule():h==='account'?account():home()}</div>`;
+  document.getElementById('view').innerHTML=`<div style="display:flex;flex-direction:column;gap:16px">${linkBanner(h)}${s?subject(s):h==='admin'?admin():h==='insights'?insights(P[1],P[2]):h==='roadmap'?roadmap():h==='question-bank'?qbank():h==='schedule'?schedule():h==='account'?account():home()}</div>`;
   renderTabs(h);updateAcct();renderGoogle();if(typeof maybeWhatsNew==='function')maybeWhatsNew();const ex=document.getElementById('exam');if(ex)ex.onchange=e=>{S.exam=e.target.value;save();route()};
 }
 addEventListener('hashchange',()=>{route();scrollTo(0,0)});
@@ -592,9 +585,9 @@ const rb=document.getElementById('reset');let armed=0;
 rb.onclick=()=>{if(!armed){armed=1;rb.textContent='Tap again to erase all progress';setTimeout(()=>{armed=0;rb.textContent='Reset progress'},4000)}else{S.done={};save();armed=0;rb.textContent='Reset progress';route()}};
 document.getElementById('export').onclick=async e=>{const b=e.target;const txt=JSON.stringify(S);try{await navigator.clipboard.writeText(txt);b.textContent='Copied'}catch(x){b.textContent='Copy blocked'}setTimeout(()=>b.textContent='Copy backup',2000)};
 route();
-fetch('/api/config').then(r=>r.json()).then(c=>{GCID=c.googleClientId||null;if(!GCID)return;
+fetch('/api/config').then(r=>r.json()).then(c=>{GCID=c.googleClientId||null;LEGACY=!!c.legacyLogin;if(!GCID)return;
   const g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';g.async=true;g.onload=renderGoogle;document.head.append(g);
-  if((location.hash||'')==='#account')route()}).catch(()=>{});
+  route()}).catch(()=>{});
 if(TOKEN)api('/me').then(j=>{USER=j.user;store();applyServer(j.progress);route()}).catch(e=>{if(e.status===401)logout()});
 </script>
 
