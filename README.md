@@ -39,3 +39,11 @@ Create a Node web service from this folder, build command `npm install`, start c
 
 ## Privacy policy (needed for Google)
 `public/privacy.html` is served at `/privacy.html`. Replace `YOUR-EMAIL@example.com` in it and in `public/terms.html` with your real contact email. Use `https://your-domain/terms.html` for the consent screen's Terms of service link. Use the same URL (`https://your-domain/privacy.html`) for the OAuth consent screen's Privacy policy link and keep the link in the site footer, because Google checks that both match and are on the same domain as your homepage.
+## Admin website
+
+Open `/admin` (for example `https://board-ready.onrender.com/admin`). Sign in with the ID and password you set in the `ADMIN_USER` and `ADMIN_PASSWORD` environment variables (use a long password). If either is empty, the admin site is off.
+It shows every student, online status, progress per subject and chapter, and a live feed of what students do (logins, ticks, pages, timer, searches). Activity is deleted automatically after 90 days.
+
+## Stopping the free Render server from sleeping
+
+Render's free plan sleeps after 15 minutes without a request. Add a free uptime monitor that calls `https://YOUR-APP.onrender.com/healthz` every 5 minutes (UptimeRobot or cron-job.org). `/healthz` does not touch the database, so it is very light.

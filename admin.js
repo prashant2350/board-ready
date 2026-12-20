@@ -1,0 +1,131 @@
+// Admin panel API (separate admin ID + password from the environment, not tied to student accounts).
+// Set ADMIN_USER and ADMIN_PASSWORD in .env / Render. If either is empty the admin site stays switched off.
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
+
+// chapter counts match the SUBJECTS list in public/index.html
+const SUBJ = [['hindi', 'Hindi', 28], ['english', 'English', 32], ['maths', 'Mathematics', 14], ['science', 'Science', 13], ['it', 'Information Technology', 12], ['sst', 'Social Science', 23]]
+  .map(([id, name, chapters]) => ({ id, name, chapters }));
+const ONLINE_MS = 5 * 60 * 1000;
+const sha = s => crypto.createHash('sha256').update(String(s)).digest();
+const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
+
+function stats(u) {
+  let d = {}; try { d = JSON.parse(u.progress || '{}'); } catch {}
+  const per = Object.fromEntries(SUBJ.map(s => [s.id, { ticks: 0, full: 0, started: 0 }]));
+  const chapters = [];
+  for (const [k, v] of Object.entries(d)) {
+    const [sid, ...rest] = k.split('|');
+    if (!per[sid] || !Array.isArray(v)) continue;
+    const t = v.filter(Boolean).length;
+    per[sid].ticks += t; if (t === 3) per[sid].full++; if (t) { per[sid].started++; chapters.push({ subject: sid, chapter: rest.join('|'), steps: v }); }
+  }
+  SUBJ.forEach(s => { per[s.id].pct = Math.round(per[s.id].ticks / (s.chapters * 3) * 100); per[s.id].total = s.chapters; });
+  const mine = (u.subjects && u.subjects.length ? SUBJ.filter(s => u.subjects.includes(s.id)) : SUBJ);
+  const ticks = mine.reduce((a, s) => a + per[s.id].ticks, 0), max = mine.reduce((a, s) => a + s.chapters * 3, 0);
+  return { per, chapters, ticks, pct: max ? Math.round(ticks / max * 100) : 0 };
+}
+const row = u => {
+  const s = stats(u), seen = u.lastSeen || u.updatedAt;
+  return { id: String(u._id), name: u.name, email: u.email, school: u.school || '', picture: u.picture || '', subjects: u.subjects || [], target: u.target ?? null,
+    exam: u.exam || '', google: !!u.googleId, joined: u.createdAt, lastSeen: seen, online: !!seen && Date.now() - new Date(seen) < ONLINE_MS,
+    pct: s.pct, ticks: s.ticks, done: SUBJ.reduce((a, x) => a + s.per[x.id].full, 0), per: s.per };
+};
+
+module.exports = function ({ app, User, Activity, JWT_SECRET, fail }) {
+  const enabled = !!(process.env.ADMIN_USER && process.env.ADMIN_PASSWORD);
+  const SECRET = JWT_SECRET + ':panel'; // different secret from student tokens, so a student token can never open the panel
+  const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, message: { error: 'Too many attempts. Try again in 15 minutes.' } });
+
+  app.post('/api/panel/login', loginLimit, (req, res) => {
+    if (!enabled) return res.status(503).json({ error: 'Admin login is not set up. Add ADMIN_USER and ADMIN_PASSWORD on the server.' });
+    const ok = same(req.body.id || '', process.env.ADMIN_USER) & same(req.body.password || '', process.env.ADMIN_PASSWORD);
+    if (!ok) return res.status(401).json({ error: 'Wrong admin ID or password.' });
+    res.json({ token: jwt.sign({ role: 'panel' }, SECRET, { expiresIn: '8h' }), id: process.env.ADMIN_USER });
+  });
+
+  const gate = (req, res, next) => {
+    try { if (!enabled) throw 0; jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), SECRET); next(); }
+    catch { res.status(401).json({ error: 'Please log in again.' }); }
+  };
+  const P = '/api/panel';
+
+  app.get(P + '/overview', gate, async (req, res) => {
+    try {
+      const day = 864e5, now = Date.now(), at = n => new Date(now - n * day);
+      const users = await User.find({}).select('-password').lean();
+      const rows = users.map(row);
+      const since = u => new Date(u.lastSeen);
+      const days = [...Array(14)].map((_, i) => new Date(now - (13 - i) * day).toISOString().slice(0, 10));
+      const acts = await Activity.find({ at: { $gte: at(14) } }).select('at user').lean();
+      const perDay = Object.fromEntries(days.map(d => [d, { events: 0, users: new Set(), joined: 0 }]));
+      acts.forEach(a => { const b = perDay[new Date(a.at).toISOString().slice(0, 10)]; if (b) { b.events++; b.users.add(String(a.user)); } });
+      rows.forEach(r => { const b = perDay[new Date(r.joined).toISOString().slice(0, 10)]; if (b) b.joined++; });
+      res.json({
+        total: rows.length, online: rows.filter(r => r.online).length,
+        active24h: rows.filter(r => r.lastSeen && since(r) > at(1)).length, active7d: rows.filter(r => r.lastSeen && since(r) > at(7)).length,
+        new7: rows.filter(r => new Date(r.joined) > at(7)).length, started: rows.filter(r => r.ticks).length,
+        avgPct: rows.length ? Math.round(rows.reduce((a, r) => a + r.pct, 0) / rows.length) : 0,
+        google: rows.filter(r => r.google).length,
+        days: days.map(d => ({ day: d, events: perDay[d].events, active: perDay[d].users.size, joined: perDay[d].joined })),
+        subjects: SUBJ.map(s => { const f = rows.filter(r => !r.subjects.length || r.subjects.includes(s.id)); return { id: s.id, name: s.name, students: f.length, avg: f.length ? Math.round(f.reduce((a, r) => a + r.per[s.id].pct, 0) / f.length) : 0 }; }),
+        latest: await Activity.find({}).sort({ _id: -1 }).limit(8).lean().then(a => a.map(feed))
+      });
+    } catch (e) { fail(res, e); }
+  });
+
+  const feed = a => ({ id: String(a._id), user: String(a.user), name: a.name, email: a.email, type: a.type, detail: a.detail, at: a.at });
+
+  app.get(P + '/students', gate, async (req, res) => {
+    try {
+      const q = String(req.query.q || '').trim().toLowerCase(), sort = String(req.query.sort || 'seen');
+      let rows = (await User.find({}).select('-password').lean()).map(row);
+      if (q) rows = rows.filter(r => (r.name + ' ' + r.email + ' ' + r.school).toLowerCase().includes(q));
+      if (req.query.online === '1') rows = rows.filter(r => r.online);
+      const by = { seen: (a, b) => new Date(b.lastSeen || 0) - new Date(a.lastSeen || 0), progress: (a, b) => b.pct - a.pct, joined: (a, b) => new Date(b.joined) - new Date(a.joined), name: (a, b) => a.name.localeCompare(b.name) };
+      rows.sort(by[sort] || by.seen);
+      const size = 25, pages = Math.max(1, Math.ceil(rows.length / size)), page = Math.min(Math.max(1, +req.query.page || 1), pages);
+      res.json({ count: rows.length, page, pages, students: rows.slice((page - 1) * size, page * size) });
+    } catch (e) { fail(res, e); }
+  });
+
+  app.get(P + '/students/:id', gate, async (req, res) => {
+    try {
+      if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Bad student id.' });
+      const u = await User.findById(req.params.id).select('-password').lean();
+      if (!u) return res.status(404).json({ error: 'Student not found.' });
+      const s = stats(u);
+      res.json({ student: row(u), chapters: s.chapters, subjects: SUBJ, activity: (await Activity.find({ user: u._id }).sort({ _id: -1 }).limit(150).lean()).map(feed) });
+    } catch (e) { fail(res, e); }
+  });
+
+  app.get(P + '/activity', gate, async (req, res) => {
+    try {
+      const f = {};
+      if (req.query.type && /^[a-z_]{1,20}$/.test(req.query.type)) f.type = req.query.type;
+      if (/^[a-f\d]{24}$/i.test(req.query.user || '')) f.user = req.query.user;
+      if (/^[a-f\d]{24}$/i.test(req.query.before || '')) f._id = { $lt: req.query.before };
+      const list = await Activity.find(f).sort({ _id: -1 }).limit(51).lean();
+      res.json({ events: list.slice(0, 50).map(feed), more: list.length > 50 });
+    } catch (e) { fail(res, e); }
+  });
+
+  app.delete(P + '/students/:id', gate, async (req, res) => {
+    try {
+      if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Bad student id.' });
+      await User.findByIdAndDelete(req.params.id); await Activity.deleteMany({ user: req.params.id });
+      res.json({ ok: true });
+    } catch (e) { fail(res, e); }
+  });
+
+  app.get(P + '/export.csv', gate, async (req, res) => {
+    try {
+      const cell = v => '"' + String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"';
+      const rows = (await User.find({}).select('-password').lean()).map(row);
+      const head = ['Name', 'Email', 'School', 'Subjects', 'Target %', 'Overall %', 'Steps ticked', 'Chapters fully revised', 'Joined', 'Last seen', ...SUBJ.map(s => s.name + ' %')];
+      const out = [head, ...rows.map(r => [r.name, r.email, r.school, r.subjects.join(' ') || 'all', r.target, r.pct, r.ticks, r.done, r.joined && new Date(r.joined).toISOString(), r.lastSeen && new Date(r.lastSeen).toISOString(), ...SUBJ.map(s => r.per[s.id].pct)])];
+      res.type('text/csv').send(out.map(r => r.map(cell).join(',')).join('\n'));
+    } catch (e) { fail(res, e); }
+  });
+};

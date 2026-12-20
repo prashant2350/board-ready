@@ -327,3 +327,19 @@ route=function(){oRoute();const h=page()[0];$view().dataset.page=h;tidyAccount()
 const $view=()=>document.getElementById('view');
 route();
 })();
+
+/* ========== activity tracking (read by the admin site) ========== */
+(function(){
+const q=[];
+async function flush(){if(!q.length||typeof TOKEN==='undefined'||!TOKEN)return;const ev=q.splice(0,20);
+  try{await fetch('/api/activity',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Authorization:'Bearer '+TOKEN},body:JSON.stringify({events:ev})})}catch(e){}}
+const track=(t,d)=>{if(typeof TOKEN==='undefined'||!TOKEN)return;q.push({t,d:String(d||'').slice(0,120)});if(q.length>=15)flush()};
+let lastHash='';const view=()=>{if(location.hash!==lastHash){lastHash=location.hash;track('view',location.hash||'#home')}};
+addEventListener('hashchange',view);setTimeout(view,2500);
+setInterval(flush,10000);addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;
+  if(t.closest('#tgo'))track('timer',T.end?'started':'paused');
+  else if(t.closest('#treset'))track('timer','reset');
+  else if(t.closest('#find'))track('search','opened search');
+  else{const g=t.closest('[data-goto]');if(g)track('open_chapter',g.dataset.goto)}});
+})();
