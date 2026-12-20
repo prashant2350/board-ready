@@ -343,3 +343,53 @@ document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;
   else if(t.closest('#find'))track('search','opened search');
   else{const g=t.closest('[data-goto]');if(g)track('open_chapter',g.dataset.goto)}});
 })();
+
+/* ========== welcome page for new students (shown to signed-out visitors) ========== */
+(function(){
+const GUEST='boardready.guest';
+const isGuest=()=>{try{return localStorage.getItem(GUEST)==='1'}catch(e){return false}};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${{book:'M12 6C10 4 6 4 3 5v14c3-1 7-1 9 1 2-2 6-2 9-1V5c-3-1-7-1-9 1zM12 6v14',plan:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',chart:'M4 20V10M10 20V4M16 20v-8M22 20H2',paper:'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6',check:'M5 12l5 5 9-10'}[n]}"/></svg>`;
+const cta=(where)=>GCID?`<div class="gwrap"><div data-gbtn="login" class="gbtn"></div></div>`:`<a class="btn" href="#account">Sign in</a>`;
+const FEATURES=[
+ ['book','Chapter tracker','Every chapter of all six subjects with three steps each: Study, Practise, Revise. Tick them off and watch your progress rings fill.'],
+ ['plan','Roadmap and exam schedule','A study plan scaled to your exam date, plus the CBSE date sheet with free days between papers.'],
+ ['chart','Exam insights','Paper pattern, marks by unit, chapter weightage and the topics that come up again and again.'],
+ ['paper','Sample papers and PYQs','Direct links to official CBSE sample papers, marking schemes and previous year papers.'],
+ ['search','Search and today\'s target','Jump to any chapter in seconds. Each day, see the next chapters worth finishing.'],
+ ['user','Saved to your account','Sign in with Google and continue on any phone or laptop. Your streak, focus timer and themes are built in.']];
+const FAQ=[
+ ['Is BoardReady free?','Yes. Creating an account and using every feature is free.'],
+ ['Do I need an account?','No. You can start without one and your ticks are saved on this device. An account keeps them safe and lets you use any device.'],
+ ['What do you store about me?','Only your name, email and profile picture from Google, plus the progress you tick. We never see your Google password. Read the Privacy Policy for details.'],
+ ['Is this the official CBSE app?','No. BoardReady is an independent study tracker. Chapter lists follow the NCERT books, and papers link to cbse.gov.in. Always check the latest syllabus on the official site.'],
+ ['Does it work on my phone?','Yes. It is built for phones first, with a bottom navigation bar, and also works on laptops.']];
+function landing(){
+  const dl=daysLeft(),n=SUBJECTS.reduce((a,s)=>a+items(s).length,0);
+  return`<section class="glass l-hero"><span class="l-tag">CBSE Class 10 · 2027 Boards</span>
+    <h1>Be board ready, one chapter at a time.</h1>
+    <p>Track every chapter, follow a plan built around your exam date, and see what is most likely to be asked. Free for every student.</p>
+    <div class="l-cta">${cta()}<button type="button" class="mini" id="guest">Continue without an account</button></div>
+    ${dl>0?`<div class="l-count"><b>${dl}</b><span>days until your first board exam<br><small>${fmt(new Date(S.exam+'T00:00:00'))}</small></span></div>`:''}</section>
+  <div class="l-stats glass"><div><b>6</b><span>subjects</span></div><div><b>${n}</b><span>chapters</span></div><div><b>3</b><span>steps per chapter</span></div><div><b>4</b><span>study phases</span></div></div>
+  <h2 class="h">Everything you need</h2>
+  <div class="l-grid">${FEATURES.map(([i,t,d])=>`<article class="glass l-f"><span class="l-ic">${ic(i)}</span><h3>${t}</h3><p>${d}</p></article>`).join('')}</div>
+  <h2 class="h">How it works</h2>
+  <ol class="l-steps">${[['Sign in with Google','One tap, no password to remember.'],['Pick your subjects','Choose what you study, or keep all six.'],['Tick as you go','Study, Practise, Revise. Your plan and progress update by themselves.']].map(([t,d],i)=>`<li class="glass"><b>${i+1}</b><div><h3>${t}</h3><p>${d}</p></div></li>`).join('')}</ol>
+  <h2 class="h">Subjects covered</h2>
+  <div class="pills l-pills">${SUBJECTS.map(s=>`<span style="--sc:${s.color}"><i></i>${s.name} · ${items(s).length}</span>`).join('')}</div>
+  <h2 class="h">Board exam dates</h2>
+  <section class="glass list">${SCHED.map(([id,d,t,label])=>{const s=SUBJECTS.find(x=>x.id===id),dt=new Date(d+'T00:00:00');return`<div class="lr" style="--sc:${s.color}"><div><b><i class="dot"></i>${s.name}</b><small>${t}</small></div><b>${dt.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</b></div>`}).join('')}</section>
+  <p class="foot">Dates follow the CBSE Class 10 date sheet released in November 2026. Always confirm on cbse.gov.in.</p>
+  <h2 class="h">Questions</h2>
+  <div class="stack">${FAQ.map(([q,a])=>`<details class="fold glass"><summary><span class="grow"><b>${q}</b></span></summary><div class="fbody"><p>${a}</p></div></details>`).join('')}</div>
+  <section class="glass l-end"><h2>Ready to start?</h2><p>Sign in and your first chapter is one tap away.</p>${cta()}<button type="button" class="mini" id="guest2">Continue without an account</button></section>`;
+}
+const h0=home;
+home=function(){return(!USER&&(!isGuest()||location.hash==='#welcome'))||location.hash==='#welcome'?landing():h0()};
+document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;
+  if(t.closest('#guest,#guest2')){try{localStorage.setItem(GUEST,'1')}catch(x){}location.hash==='#home'?route():(location.hash='#home')}
+  if(t.id==='logout'){try{localStorage.removeItem(GUEST)}catch(x){}}});
+/* signing in should never leave the visitor staring at the welcome page */
+const o=route;route=function(){if(USER&&location.hash==='#welcome')location.hash='#home';o()};
+route();
+})();
