@@ -2,17 +2,19 @@
    To announce something new later: change `version` and the text below, then redeploy.
    Students who already saw the old version will see the new popup once. */
 const WHATSNEW = {
-  version: '2026-11-14',
+  version: '2026-12-22',
   title: 'New on BoardReady! 🎉',
-  lead: 'We added tools to help you score more in the 2027 boards.',
+  lead: 'Make your username and start chatting about your doubts.',
   items: [
+    ['💬', 'Doubt chat', 'Ask and answer doubts using only your username.'],
+    ['🙋', 'Your username', 'Create it once. Your email stays hidden from students.'],
     ['📊', 'Exam Insights', 'Paper pattern, chapter-wise marks and the topics that are asked again and again, subject by subject.'],
     ['⭐', 'Must-do topics', 'The chapters and topics with the highest chance of coming in your paper.'],
     ['📄', 'Papers and PYQs', 'Direct links to CBSE sample papers, marking schemes and previous year papers.'],
     ['🎯', 'My subjects', 'Pick your subjects in Account > Profile and see only what you study.']
   ],
-  button: 'Explore Insights',
-  link: '#insights',
+  button: 'Make username & chat',
+  link: '#chat',
   later: 'Maybe later'
 };
 

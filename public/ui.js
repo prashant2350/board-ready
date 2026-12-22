@@ -51,14 +51,14 @@ const themeHtml=()=>`<h3>Colour theme</h3><div class="swatches">${Object.entries
  <label class="chk2"><input type="checkbox" id="subcol" ${UI.subjectColor?'checked':''}>Use each subject's colour on its pages</label>`;
 
 /* ---------- navbars ---------- */
-const section=h=>['schedule','roadmap'].includes(h)?'plan':SUBJECTS.some(s=>s.id===h)?'study':['insights','question-bank','account','admin'].includes(h)?h:'home';
+const section=h=>['schedule','roadmap'].includes(h)?'plan':SUBJECTS.some(s=>s.id===h)?'study':['insights','question-bank','chat','account','admin'].includes(h)?h:'home';
 const cur=(a,b)=>a===b?'aria-current="page"':'';
 function drawNav(){
   const h=page()[0],c=section(h);
-  $('nav').innerHTML=`<span id="slider"></span><a href="#home" ${cur(c,'home')}>Home</a><button type="button" id="subbtn" aria-haspopup="true" ${cur(c,'study')}>Subjects ${icon('down')}</button><a href="#schedule" ${cur(c,'plan')}>Plan</a><a href="#insights" ${cur(c,'insights')}>Insights</a><a href="#question-bank" ${cur(c,'question-bank')}>Papers</a>${USER&&USER.isAdmin?`<a href="#admin" ${cur(c,'admin')}>Admin</a>`:''}`;
+  $('nav').innerHTML=`<span id="slider"></span><a href="#home" ${cur(c,'home')}>Home</a><button type="button" id="subbtn" aria-haspopup="true" ${cur(c,'study')}>Subjects ${icon('down')}</button><a href="#schedule" ${cur(c,'plan')}>Plan</a><a href="#insights" ${cur(c,'insights')}>Insights</a><a href="#question-bank" ${cur(c,'question-bank')}>Papers</a><a href="#chat" ${cur(c,'chat')}>Chat</a>${USER&&USER.isAdmin?`<a href="#admin" ${cur(c,'admin')}>Admin</a>`:''}`;
   moveSlider();
   const item=(id,ic,l,k)=>`<a href="#${id}" ${cur(c,k)}>${icon(ic)}${l}</a>`;
-  $('tabs').innerHTML=`<div class="dock">${item('home','home','Home','home')}${item('schedule','plan','Plan','plan')}<span>Study</span>${item('insights','chart','Insights','insights')}${item('question-bank','paper','Papers','question-bank')}</div><button type="button" class="fab" id="fab" aria-label="Study: choose a subject">${icon('book')}</button>`;
+  $('tabs').innerHTML=`<div class="dock">${item('home','home','Home','home')}${item('schedule','plan','Plan','plan')}<span>Study</span>${item('insights','chart','Insights','insights')}${item('question-bank','paper','Papers','question-bank')}<a href="#chat" ${cur(c,'chat')}><svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg><span>Chat</span></a></div><button type="button" class="fab" id="fab" aria-label="Study: choose a subject">${icon('book')}</button>`;
 }
 let lastPill=null;
 function moveSlider(){
@@ -316,7 +316,7 @@ function tidyAccount(){
   document.querySelectorAll('#view section.auth').forEach(sec=>{
     const h=sec.querySelector(':scope>h2');if(!h)return;
     const name=h.textContent,key='acc-'+name,d=document.createElement('details');d.className='fold glass auth-fold';d.dataset.f=key;
-    d.open=key in OPEN?OPEN[key]:(name==='Sign-in'&&!USER.hasGoogle);
+    d.open=key in OPEN?OPEN[key]:(name==='Username'||name==='Profile'||(name==='Sign-in'&&!USER.hasGoogle));
     d.innerHTML=`<summary><span class="grow"><b>${name}</b></span></summary><div class="fbody"></div>`;
     h.remove();d.lastChild.append(...sec.childNodes);sec.replaceWith(d);
   });

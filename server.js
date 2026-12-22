@@ -29,6 +29,10 @@ const User = mongoose.model('User', new mongoose.Schema({
   password: { type: String, required: function () { return !this.googleId; } },
   googleId: { type: String, index: { unique: true, sparse: true } },
   picture:  { type: String, default: '' },
+  username: { type: String, index: { unique: true, sparse: true } },
+  city:     { type: String, default: '', trim: true, maxlength: 60 },
+  strikes:  { type: Number, default: 0 },
+  mutedUntil: { type: Date, default: null },
   school:   { type: String, default: '', trim: true, maxlength: 80 },
   target:   { type: Number, default: null, min: 0, max: 100 },
   subjects: { type: [String], default: [] },
@@ -67,7 +71,7 @@ app.use('/api', async (req, res, next) => {
 
 const sign = u => jwt.sign({ id: u.id }, JWT_SECRET, { expiresIn: '60d' });
 const SUBJECT_IDS = ['hindi', 'english', 'maths', 'science', 'it', 'sst'];
-const view = u => ({ isAdmin: isAdmin(u), subjects: u.subjects || [], name: u.name, email: u.email, picture: u.picture || '', school: u.school || '', target: u.target ?? null, hasPassword: !!u.password, hasGoogle: !!u.googleId });
+const view = u => ({ username: u.username || '', city: u.city || '', isAdmin: isAdmin(u), subjects: u.subjects || [], name: u.name, email: u.email, picture: u.picture || '', school: u.school || '', target: u.target ?? null, hasPassword: !!u.password, hasGoogle: !!u.googleId });
 const prog = u => ({ done: JSON.parse(u.progress || '{}'), exam: u.exam });
 
 const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, message: { error: 'Too many attempts. Try again in a few minutes.' } });
@@ -152,6 +156,7 @@ app.put('/api/profile', auth, async (req, res) => {
     }
     // subjects: list of subject ids the student studies; empty = all six
     // only touched when the client actually sends it, so an old cached page can never blank a saved choice
+    if (req.body.city != null) req.user.city = String(req.body.city).trim().slice(0, 60);
     Object.assign(req.user, { name: name.slice(0, 60), school, target });
     if (Array.isArray(req.body.subjects)) req.user.subjects = [...new Set(req.body.subjects.map(String).filter(s => SUBJECT_IDS.includes(s)))];
     await req.user.save();
@@ -177,6 +182,7 @@ app.delete('/api/account', auth, authLimit, async (req, res) => {
   try {
     if (req.user.password && !(await bcrypt.compare(String(req.body.password || ''), req.user.password))) return res.status(401).json({ error: 'Password is wrong.' });
     await User.deleteOne({ _id: req.user._id });
+    await mongoose.model('Message').deleteMany({ user: req.user._id });
     await Activity.deleteMany({ user: req.user._id });
     res.json({ ok: true });
   } catch (e) { fail(res, e); }
@@ -256,11 +262,13 @@ app.delete('/api/admin/users/:id', auth, adminOnly, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Bad user id.' });
     if (String(req.user._id) === req.params.id) return res.status(400).json({ error: 'Use Account > Delete my account for your own account.' });
     await User.findByIdAndDelete(req.params.id);
+    await mongoose.model('Message').deleteMany({ user: req.params.id });
     res.json({ ok: true });
   } catch (e) { fail(res, e); }
 });
 
 require('./admin')({ app, User, Activity, JWT_SECRET, fail });
+require('./chat')({ app, User, auth, isAdmin, fail });
 app.use(express.static(path.join(__dirname, 'public')));
 
 module.exports = app;

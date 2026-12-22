@@ -490,10 +490,12 @@ function account(){
     return`${note}<section class="auth glass"><div class="who">${av}<div><h2>${esc(USER.name)}</h2><div class="sub">${esc(USER.email)}${USER.school?' · '+esc(USER.school):''}</div></div></div>
     <div class="big"><b>${overall()}%</b><span>of the full syllabus done${USER.target!=null?' · aiming for '+USER.target+'% in boards':''}</span></div>
     <p class="sub" style="margin:0">Your ticks are saved to your account automatically. Log in on any phone or laptop to continue where you stopped.</p></section>
+    ${typeof usernameCard==='function'?usernameCard():''}
     <section class="auth glass"><h2>Profile</h2>
     <form id="profform" class="auth-f" novalidate>
       <label>Name<input name="name" value="${esc(USER.name)}" autocomplete="name" required maxlength="60"></label>
       <label>School (optional)<input name="school" value="${esc(USER.school||'')}" autocomplete="organization" maxlength="80"></label>
+      <label>City (optional)<input name="city" value="${esc(USER.city||'')}" maxlength="60"></label>
       <fieldset class="subjpick"><legend>My subjects</legend><div class="sub" style="margin-bottom:6px">Pick what you study. Home, Roadmap, Schedule and progress will show only these. Leave all unticked to see every subject.</div>
         ${SUBJECTS.map(s=>`<label class="chk"><input type="checkbox" name="subjects" value="${s.id}" ${(USER.subjects||[]).includes(s.id)?'checked':''}>${s.name}</label>`).join('')}</fieldset>
       <label>Target in boards, % (optional)<input name="target" type="number" inputmode="numeric" min="0" max="100" step="1" value="${USER.target==null?'':USER.target}"></label>
@@ -554,13 +556,13 @@ document.addEventListener('submit',async e=>{const id=e.target.id;if(!FORMS[id])
 
 const linkBanner=h=>USER&&!USER.hasGoogle&&GCID&&h!=='account'?`<div class="note glass"><b>Keep your progress safe.</b> Connect your Google account now. Email sign-in is being retired, and after that only Google works.<div data-gbtn="link" class="gbtn" style="margin-top:8px"></div><div class="err" id="gmsg" role="status"></div></div>`:'';
 /* ---------- router ---------- */
-const navList=()=>[['home','Home'],['schedule','Schedule'],...mine().map(s=>[s.id,s.name==='Information Technology'?'IT':s.name==='Mathematics'?'Maths':s.name]),['roadmap','Roadmap'],['insights','Insights'],['question-bank','Question bank'],...(USER&&USER.isAdmin?[['admin','Admin']]:[])];
+const navList=()=>[['home','Home'],['schedule','Schedule'],...mine().map(s=>[s.id,s.name==='Information Technology'?'IT':s.name==='Mathematics'?'Maths':s.name]),['chat','Doubt chat'],['roadmap','Roadmap'],['insights','Insights'],['question-bank','Question bank'],...(USER&&USER.isAdmin?[['admin','Admin']]:[])];
 function route(){
   const P=(location.hash||'#home').slice(1).split('/'),h=P[0];
   const s=SUBJECTS.find(x=>x.id===h);
   const NAV=navList();document.getElementById('nav').innerHTML=NAV.map(([id,l])=>`<a href="#${id}" ${id===h||(!NAV.some(n=>n[0]===h)&&h!=='account'&&id==='home')?'aria-current="page"':''}>${l}</a>`).join('');
-  document.getElementById('view').innerHTML=`<div style="display:flex;flex-direction:column;gap:16px">${linkBanner(h)}${s?subject(s):h==='admin'?admin():h==='insights'?insights(P[1],P[2]):h==='roadmap'?roadmap():h==='question-bank'?qbank():h==='schedule'?schedule():h==='account'?account():home()}</div>`;
-  renderTabs(h);updateAcct();renderGoogle();if(typeof maybeWhatsNew==='function')maybeWhatsNew();const ex=document.getElementById('exam');if(ex)ex.onchange=e=>{S.exam=e.target.value;save();route()};
+  document.getElementById('view').innerHTML=`<div style="display:flex;flex-direction:column;gap:16px">${linkBanner(h)}${s?subject(s):h==='chat'&&typeof chatView==='function'?chatView():h==='admin'?admin():h==='insights'?insights(P[1],P[2]):h==='roadmap'?roadmap():h==='question-bank'?qbank():h==='schedule'?schedule():h==='account'?account():home()}</div>`;
+  renderTabs(h);updateAcct();renderGoogle();if(typeof maybeWhatsNew==='function')maybeWhatsNew();if(typeof community==='function')community(h);const ex=document.getElementById('exam');if(ex)ex.onchange=e=>{S.exam=e.target.value;save();route()};
 }
 addEventListener('hashchange',()=>{route();scrollTo(0,0)});
 document.getElementById('view').addEventListener('change',e=>{
@@ -581,6 +583,7 @@ fetch('/api/config').then(r=>r.json()).then(c=>{GCID=c.googleClientId||null;LEGA
   route()}).catch(()=>{});
 if(TOKEN)api('/me').then(j=>{USER=j.user;store();applyServer(j.progress);route()}).catch(e=>{if(e.status===401)logout()});
 </script>
+<link rel="stylesheet" href="community.css"><script src="community.js"></script>
 <script src="ui.js"></script>
 
 </body></html>
