@@ -111,10 +111,61 @@ module.exports = function ({ app, User, Activity, JWT_SECRET, fail }) {
     } catch (e) { fail(res, e); }
   });
 
+  // ---- chat monitor. Message model lives in chat.js, so it is looked up at request time.
+  const Msg = () => require('mongoose').model('Message');
+  const isId = v => /^[a-f\d]{24}$/i.test(v || '');
+  const owners = async ids => new Map((await User.find({ _id: { $in: ids } }).select('name email school picture mutedUntil').lean()).map(u => [String(u._id), u]));
+  const who = (u, id) => ({ user: String(id), name: u ? u.name : 'Deleted account', email: u ? u.email : '', school: u?.school || '', picture: u?.picture || '', muted: !!u && u.mutedUntil > Date.now() });
+
+  app.get(P + '/chat', gate, async (req, res) => {
+    try {
+      const f = {}, { room, user, before, flagged } = req.query;
+      if (room && /^[a-z]{1,20}$/.test(room)) f.room = room;
+      if (isId(user)) f.user = user;
+      if (isId(before)) f._id = { $lt: before };
+      if (flagged === '1') f['reports.0'] = { $exists: true };
+      const q = String(req.query.q || '').trim().slice(0, 60);
+      if (q) { const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); f.$or = [{ text: rx }, { username: rx }]; }
+      const list = await Msg().find(f).sort({ _id: -1 }).limit(101).lean();
+      const page = list.slice(0, 100), map = await owners(page.map(m => m.user));
+      const rooms = await Msg().aggregate([{ $group: { _id: '$room', n: { $sum: 1 } } }]);
+      res.json({ more: list.length > 100, rooms: Object.fromEntries(rooms.map(r => [r._id, r.n])),
+        messages: page.map(m => ({ ...who(map.get(String(m.user)), m.user), id: String(m._id), username: m.username, room: m.room, text: m.text, at: m.at, reports: (m.reports || []).length })) });
+    } catch (e) { fail(res, e); }
+  });
+
+  // everyone who has chatted, most recent first
+  app.get(P + '/chat-people', gate, async (req, res) => {
+    try {
+      const g = await Msg().aggregate([
+        { $group: { _id: '$user', username: { $last: '$username' }, n: { $sum: 1 }, last: { $max: '$at' }, reported: { $sum: { $cond: [{ $gt: [{ $size: { $ifNull: ['$reports', []] } }, 0] }, 1, 0] } } } },
+        { $sort: { last: -1 } }]);
+      const map = await owners(g.map(x => x._id));
+      res.json({ people: g.map(x => ({ ...who(map.get(String(x._id)), x._id), username: x.username, n: x.n, last: x.last, reported: x.reported })) });
+    } catch (e) { fail(res, e); }
+  });
+
+  app.delete(P + '/chat/:id', gate, async (req, res) => {
+    try {
+      if (!isId(req.params.id)) return res.status(400).json({ error: 'Bad message id.' });
+      await Msg().deleteOne({ _id: req.params.id });
+      res.json({ ok: true });
+    } catch (e) { fail(res, e); }
+  });
+
+  app.put(P + '/students/:id/mute', gate, async (req, res) => {
+    try {
+      if (!isId(req.params.id)) return res.status(400).json({ error: 'Bad student id.' });
+      await User.updateOne({ _id: req.params.id }, { mutedUntil: req.body.mute ? new Date(Date.now() + 864e5) : null, strikes: 0 });
+      res.json({ ok: true });
+    } catch (e) { fail(res, e); }
+  });
+
   app.delete(P + '/students/:id', gate, async (req, res) => {
     try {
       if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Bad student id.' });
       await User.findByIdAndDelete(req.params.id); await Activity.deleteMany({ user: req.params.id });
+      await Msg().deleteMany({ user: req.params.id });
       res.json({ ok: true });
     } catch (e) { fail(res, e); }
   });

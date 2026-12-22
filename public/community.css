@@ -20,5 +20,3 @@
 .cm-m p{margin:4px 0;white-space:pre-wrap}
 .cm-m button{border:0;background:none;color:var(--muted);font-size:12px;padding:0;cursor:pointer}
 #cm-send{display:flex;gap:8px}
-.dock{grid-template-columns:repeat(6,1fr)!important}
-#tabs .fab{left:41.67%}

@@ -47,12 +47,17 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 .chs{display:grid;gap:6px}.chr{display:flex;justify-content:space-between;gap:10px;font-size:13.5px}.dots{white-space:nowrap;letter-spacing:3px}
 .tabs2{display:flex;gap:6px;flex-wrap:wrap}
 .danger{color:var(--bad);border-color:var(--bad)}
-@media (max-width:820px){.cards{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}.st{grid-template-columns:minmax(0,1fr) 70px}.st .mid,.st .seen{display:none}.top{flex-wrap:wrap;border-radius:26px;padding:10px}.top b{width:100%}.top small{display:none}.seg{flex:1}.seg button{flex:1;padding-inline:6px}.br{grid-template-columns:90px 1fr 36px}}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px}.chips .ib{flex:none}.chips [aria-pressed=true]{background:var(--accent);color:var(--afg)}
+.msg{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}.msg:last-child{border-bottom:0}
+.msg>div{flex:1;min-width:0}.msg p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg .muted{overflow-wrap:anywhere}.acts{display:flex;gap:6px;flex-wrap:wrap}.acts .ib{min-height:34px;font-size:12.5px}
+@media (max-width:820px){.cards{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}.st{grid-template-columns:minmax(0,1fr) 70px}.st .mid,.st .seen{display:none}.top{flex-wrap:wrap;border-radius:26px;padding:10px}.top b{width:100%}.top small{display:none}.seg{flex:1 0 100%}.seg button{flex:1;padding-inline:6px}.br{grid-template-columns:90px 1fr 36px}}
 </style></head><body><div class="wrap" id="app"></div>
 <script>
 const $=s=>document.querySelector(s),app=$('#app');
 let TOKEN=null;try{TOKEN=sessionStorage.getItem('br.admin')}catch(e){}
-let tab='overview',ST={q:'',sort:'seen',online:'',page:1},AF={type:'',user:''},timer=null;
+let tab=location.hash==='#chat'?'chat':'overview',ST={q:'',sort:'seen',online:'',page:1},AF={type:'',user:''},timer=null,ticks=0;
+let CF={view:'messages',room:'',q:'',flagged:'',user:'',label:'',list:[],older:false};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(p,o={}){const r=await fetch('/api/panel'+p,{...o,headers:{'Content-Type':'application/json',...(TOKEN?{Authorization:'Bearer '+TOKEN}:{})}});
   if(r.status===401&&TOKEN&&p!=='/login'){logout();throw new Error('Session ended. Please log in again.')}
@@ -74,13 +79,13 @@ function draw(){
     <input name="id" placeholder="Admin ID" autocomplete="username" required><input name="password" type="password" placeholder="Password" autocomplete="current-password" required><div class="err" id="le" role="alert"></div><button class="btn">Log in</button></form>`;
     $('#lf').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),b=e.target.querySelector('button');b.disabled=true;
       try{const j=await api('/login',{method:'POST',body:JSON.stringify(f)});TOKEN=j.token;try{sessionStorage.setItem('br.admin',TOKEN)}catch(x){}draw()}catch(x){$('#le').textContent=x.message;b.disabled=false}};return}
-  app.innerHTML=`<header class="top glass"><b>BoardReady<small>Admin</small></b><div class="seg">${[['overview','Overview'],['students','Students'],['activity','Activity']].map(([k,l])=>`<button data-t="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div><button class="ib" id="csv">Export CSV</button><button class="ib" id="out">Log out</button></header><main id="m" class="wrap"></main>`;
+  app.innerHTML=`<header class="top glass"><b>BoardReady<small>Admin</small></b><div class="seg">${[['overview','Overview'],['students','Students'],['chat','Chat'],['activity','Activity']].map(([k,l])=>`<button data-t="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div><button class="ib" id="csv">Export CSV</button><button class="ib" id="out">Log out</button></header><main id="m" class="wrap"></main>`;
   app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw()});$('#out').onclick=logout;
   $('#csv').onclick=async()=>{try{const r=await fetch('/api/panel/export.csv',{headers:{Authorization:'Bearer '+TOKEN}});if(!r.ok)throw 0;const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='boardready-students.csv';a.click()}catch(e){alert('Could not export.')}};
-  clearInterval(timer);load();timer=setInterval(()=>{if(!document.hidden&&!$('.veil')&&document.activeElement.tagName!=='INPUT')load(true)},20000)}
+  clearInterval(timer);load();timer=setInterval(()=>{if(!document.hidden&&!$('.veil')&&document.activeElement.tagName!=='INPUT'&&(tab==='chat'||++ticks%4===0))load(true)},5000)}
 
 const fail=x=>{$('#m').innerHTML=`<p class="glass panel err">${esc(x.message)}</p>`};
-async function load(quiet){try{tab==='overview'?await overview():tab==='students'?await students():await activity()}catch(x){if(TOKEN)fail(x)}}
+async function load(quiet){try{tab==='overview'?await overview():tab==='students'?await students():tab==='chat'?await chat(quiet):await activity()}catch(x){if(TOKEN)fail(x)}}
 
 async function overview(){const d=await api('/overview'),mx=Math.max(1,...d.days.map(x=>x.events));
   $('#m').innerHTML=`<div class="cards">${[['Students',d.total],['Online now',d.online],['Active today',d.active24h],['Active this week',d.active7d],['Joined in 7 days',d.new7],['Started ticking',d.started],['Average progress',d.avgPct+'%'],['Google sign-ins',d.google]].map(([l,v])=>`<div class="glass stat"><small>${l}</small><b>${v}</b></div>`).join('')}</div>
@@ -114,6 +119,51 @@ async function detail(id){
     $('#x').onclick=close;const del=$('#del');del.onclick=async()=>{if(!del.dataset.a){del.dataset.a=1;del.textContent='Tap again to permanently delete';setTimeout(()=>{delete del.dataset.a;del.textContent='Delete this student'},4000);return}
       try{await api('/students/'+id,{method:'DELETE'});close();students()}catch(x){del.textContent=x.message}}
   }catch(x){v.firstChild.innerHTML=`<p class="err">${esc(x.message)}</p><button class="ib" id="x">Close</button>`;$('#x').onclick=close}}
+
+const ROOMS=[['','All rooms'],['general','General'],['maths','Maths'],['science','Science'],['english','English'],['hindi','Hindi'],['sst','SST'],['it','IT']];
+const roomName=r=>(ROOMS.find(x=>x[0]===r)||[r,r])[1];
+
+async function chat(quiet,more){
+  if(quiet&&CF.older)return; // don't throw away older messages the admin loaded
+  const people=CF.view==='people';
+  let d;
+  if(people)d=await api('/chat-people');
+  else{const p=new URLSearchParams({room:CF.room,q:CF.q,flagged:CF.flagged,user:CF.user});
+    if(more)p.set('before',CF.list[CF.list.length-1].id);
+    d=await api('/chat?'+p);CF.list=more?[...CF.list,...d.messages]:d.messages;CF.older=!!more}
+  if(tab!=='chat'||people!==(CF.view==='people')||(quiet&&document.activeElement.id==='cq'))return;
+  const y=scrollY,total=people?0:Object.values(d.rooms).reduce((a,b)=>a+b,0);
+  const head=`<div class="chips">${[['messages','Messages'],['people','Who is chatting']].map(([k,l])=>`<button class="ib" data-v="${k}" aria-pressed="${CF.view===k}">${l}</button>`).join('')}</div>`;
+  if(people){
+    $('#m').innerHTML=head+`<section class="glass list">${d.people.map(s=>`<div class="msg">${av(s)}<div><b>${esc(s.name)}</b> <span class="muted">@${esc(s.username)}</span>
+      <div class="muted">${esc(s.email)}${s.school?' · '+esc(s.school):''}</div><p class="muted">${s.n} message${s.n===1?'':'s'}, last ${ago(s.last)}${s.reported?`, <b style="color:var(--bad)">${s.reported} reported</b>`:''}</p>${actions(s,true)}</div></div>`).join('')||'<p class="muted" style="padding:14px 0">Nobody has chatted yet.</p>'}</section>`;
+  }else{
+    $('#m').innerHTML=head+`<div class="bar"><input id="cq" type="search" placeholder="Search message or username" value="${esc(CF.q)}" aria-label="Search chat"><select id="cr" aria-label="Reported filter"><option value="">All messages</option><option value="1" ${CF.flagged?'selected':''}>Reported only</option></select></div>
+    <div class="chips">${ROOMS.map(([k,l])=>`<button class="ib" data-r="${k}" aria-pressed="${CF.room===k}">${l} (${k?d.rooms[k]||0:total})</button>`).join('')}</div>
+    ${CF.user?`<p style="margin:0">Showing chats by <b>${esc(CF.label)}</b> <button class="ib" id="all">Show everyone</button></p>`:''}
+    <section class="glass list">${CF.list.map(m=>`<div class="msg">${av(m)}<div><b>${esc(m.name)}</b> <span class="muted">@${esc(m.username)}</span>
+      <div class="muted">${esc(m.email)} · ${esc(roomName(m.room))} · ${full(m.at)}${m.reports?` · <b style="color:var(--bad)">${m.reports} report${m.reports===1?'':'s'}</b>`:''}</div>
+      <p>${esc(m.text)}</p>${actions(m)}</div></div>`).join('')||'<p class="muted" style="padding:14px 0">No messages match.</p>'}</section>
+    ${d.more?'<div class="pg"><button class="ib" id="older">Load older messages</button></div>':''}`;
+  }
+  if(quiet)scrollTo(0,y);
+  const reset=o=>{Object.assign(CF,o,{older:false});load()};
+  $('#m').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>reset({view:b.dataset.v,user:''}));
+  $('#m').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>reset({room:b.dataset.r}));
+  $('#m').querySelectorAll('[data-chats]').forEach(b=>b.onclick=()=>reset({view:'messages',room:'',q:'',flagged:'',user:b.dataset.chats,label:b.dataset.name}));
+  $('#m').querySelectorAll('[data-profile]').forEach(b=>b.onclick=()=>detail(b.dataset.profile));
+  $('#m').querySelectorAll('[data-mute]').forEach(b=>b.onclick=async()=>{try{await api('/students/'+b.dataset.mute+'/mute',{method:'PUT',body:JSON.stringify({mute:b.dataset.on!=='1'})});reset({})}catch(x){b.textContent=x.message}});
+  $('#m').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!b.dataset.a){b.dataset.a=1;b.textContent='Tap again to delete';CF.older=true;return}
+    try{await api('/chat/'+b.dataset.del,{method:'DELETE'});reset({})}catch(x){b.textContent=x.message}});
+  if($('#all'))$('#all').onclick=()=>reset({user:''});
+  if($('#older'))$('#older').onclick=()=>chat(false,true).catch(fail);
+  if($('#cr'))$('#cr').onchange=e=>reset({flagged:e.target.value});
+  const q=$('#cq');if(q){let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{CF.q=q.value;CF.older=false;chat().then(()=>{const n=$('#cq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}}).catch(fail)},300)}}
+}
+function actions(s,isPerson){const gone=!s.email;return`<div class="acts">
+  <button class="ib" data-chats="${s.user}" data-name="${esc(s.name)}">${isPerson?'Read chats':'All their chats'}</button>
+  ${gone?'':`<button class="ib" data-profile="${s.user}">Profile</button><button class="ib" data-mute="${s.user}" data-on="${s.muted?1:0}">${s.muted?'Unmute':'Mute for 24 hours'}</button>`}
+  ${isPerson?'':`<button class="ib danger" data-del="${s.id}">Delete message</button>`}</div>`}
 
 async function activity(more){
   const q=`?type=${AF.type}${AF.before&&more?'&before='+AF.before:''}`,d=await api('/activity'+q);

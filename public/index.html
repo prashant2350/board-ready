@@ -422,7 +422,7 @@ const fdate=d=>d?new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'sh
 function admin(){
   if(!USER||!USER.isAdmin)return`<section class="auth glass"><h2>Admins only</h2><div class="sub">This page is only for BoardReady admins. Log in with an admin account.</div></section>`;
   setTimeout(adminLoad,0);
-  return`<div class="sec-title"><h2>Admin</h2><p>Students and usage at a glance</p></div><div id="admstats"><p class="note glass">Loading…</p></div><div id="admusers"></div>`;
+  return`<div class="sec-title"><h2>Admin</h2><p>Students and usage at a glance</p></div><p><a class="btn" href="/admin/#chat">Open chat monitor</a></p><div id="admstats"><p class="note glass">Loading…</p></div><div id="admusers"></div>`;
 }
 async function adminLoad(){
   const box=document.getElementById('admstats');if(!box)return;
