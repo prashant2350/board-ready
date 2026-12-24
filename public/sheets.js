@@ -24,7 +24,7 @@
       if (!ch) return;
       if (l.startsWith('# ')) { sec = { h: l.slice(2).trim(), r: [] }; out[ch].push(sec); return; }
       if (!sec) { sec = { h: '', r: [] }; out[ch].push(sec); }
-      if (l[0] === '=') { let t = l.slice(1).trim(); const i = t[0] === '*'; if (i) t = t.slice(1).trim(); sec.r.push({ k: 'f', t, i }); }
+      if (l[0] === '=') { let t = l.slice(1).trim(); const i = t[0] === '*'; if (i) t = t.slice(1).trim(); const [f, n] = t.split(' :: '); sec.r.push({ k: 'f', t: f, n, i }); }
       else if (l[0] === '|') sec.r.push({ k: 't', c: l.replace(/^\||\|$/g, '').split('|').map((x) => x.trim()) });
       else { let t = l.replace(/^-\s*/, ''); const i = t[0] === '*'; if (i) t = t.slice(1).trim(); sec.r.push({ k: 'p', t, i }); }
     });
@@ -58,6 +58,21 @@
     root.querySelectorAll('[data-tex]').forEach((n) => { try { katex.render(n.dataset.tex, n, { displayMode: n.tagName === 'DIV', throwOnError: false, strict: 'ignore' }); } catch (e) {} });
   }
 
+  /* shrink any formula or table that is wider than the screen, so nothing ever needs sideways scrolling */
+  function fit(root) {
+    root.querySelectorAll('.sh-x, .sh-tw, .sh-f small [data-tex], .sh-body p [data-tex]').forEach((box) => {
+      const block = box.matches('.sh-x, .sh-tw'), el = box.querySelector('table') || box;
+      el.style.fontSize = '';
+      const limit = () => (block ? box.clientWidth : box.parentElement.clientWidth - 24);
+      const width = () => (block ? box.scrollWidth : box.getBoundingClientRect().width);
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      while (limit() > 0 && width() > limit() + 1 && size > 8) el.style.fontSize = (size -= 0.5) + 'px';
+    });
+  }
+  const refit = () => { const el = document.getElementById('shmod'); if (el) fit(el); };
+  addEventListener('resize', refit);
+  if (document.fonts) document.fonts.addEventListener('loadingdone', refit);
+
   function body(secs) {
     return secs.map((s) => {
       let html = '', tbl = null;
@@ -65,7 +80,7 @@
       s.r.forEach((x) => {
         if (x.k === 't') { (tbl = tbl || []).push(x.c); return; }
         flush();
-        if (x.k === 'f') { const tx = isTex(x.t); html += `<div class="sh-f ${tx ? 'tex' : 'plain'}${x.i ? ' imp' : ''}"${tx ? ` data-tex="${esc(x.t)}"` : ''}>${esc(x.t)}</div>`; }
+        if (x.k === 'f') { const tx = isTex(x.t); html += `<div class="sh-f ${tx ? 'tex' : 'plain'}${x.i ? ' imp' : ''}"><div class="sh-x"${tx ? ` data-tex="${esc(x.t)}"` : ''}>${esc(x.t)}</div>${x.n ? `<small>${inline(x.n)}</small>` : ''}</div>`; }
         else html += `<p${x.i ? ' class="imp"' : ''}>${inline(x.t)}</p>`;
       });
       flush();
@@ -99,7 +114,7 @@
       const b = el.querySelector('.sh-body'); b.classList.toggle('only-imp', on);
       b.querySelectorAll('section').forEach((x) => { x.style.display = on && !x.querySelector('.imp') ? 'none' : ''; });
     };
-    loadKatex().then(() => typeset(el));
+    loadKatex().then(() => { typeset(el); fit(el); });
     el.querySelector('#shx').focus();
     try { if (window.track) window.track('open_chapter', sid + '|' + ch + '|sheet'); } catch (e) {}
   }
@@ -140,12 +155,13 @@
 .sh-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;position:sticky;top:-20px;background:var(--bg);padding:6px 0 10px;margin-top:-6px;z-index:1;border-bottom:1px solid var(--line)}
 .sh-top small{color:var(--muted);font-size:12.5px}.sh-top h2{font-size:21px;line-height:1.25;margin:2px 0 0}
 .sh-btns{display:flex;gap:8px;flex:none}.sh-btns .ghost{min-height:36px;padding:6px 14px;cursor:pointer}
-.sh-body{display:grid;gap:14px;padding-top:12px}
+.sh-body{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding-top:12px}
 .sh-body h3{font-size:14px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
-.sh-body section{display:grid;gap:6px}
+.sh-body section{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .sh-body p{margin:0;padding-left:16px;position:relative;font-size:14.5px}
 .sh-body p::before{content:"";position:absolute;left:3px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
-.sh-f{background:var(--glass-strong);border:1px solid var(--line);border-radius:12px;padding:10px 14px;overflow-x:auto;overflow-wrap:anywhere}
+.sh-f{min-width:0;background:var(--glass-strong);border:1px solid var(--line);border-radius:12px;padding:10px 14px;overflow-wrap:anywhere}
+.sh-x{overflow:hidden;padding:2px 0}.sh-f small{display:block;margin-top:4px;font:400 13px/1.6 var(--f-body,system-ui);color:var(--muted)}
 .sh-f.plain{font:500 17px/1.6 "Cambria Math","STIX Two Math","Latin Modern Math","Times New Roman",serif}
 .sh-f.tex{font-size:15.5px}.sh-f .katex-display{margin:0;text-align:left}.sh-f .katex-display>.katex{text-align:left}
 .sh-f.imp{border-left:4px solid var(--accent)}
@@ -160,7 +176,7 @@
 .sh-tw th,.sh-tw td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}.sh-tw th{background:var(--glass-strong)}
 .sh-foot{font-size:12px;color:var(--muted);margin:14px 0 0}
 body.sh-open{overflow:hidden}
-@media (max-width:640px){.sh{padding:16px;border-radius:20px;max-height:94vh}.shbtn{display:inline-block;margin:6px 0 0}}
+@media (max-width:640px){.sh-top{flex-wrap:wrap}.sh-tw th,.sh-tw td{padding:5px 3px;text-align:center}.sh{padding:16px;border-radius:20px;max-height:94vh}.shbtn{display:inline-block;margin:6px 0 0}}
 @media print{body.sh-open>*:not(#shmod){display:none!important}.sh-back{position:static;background:none;display:block;padding:0;backdrop-filter:none}.sh{max-height:none;overflow:visible;box-shadow:none;border:0;background:#fff;color:#000}.sh *{color:#000!important;background:transparent!important}.sh-f{border:1px solid #999}.sh-btns{display:none}.sh-top{position:static}}
 `;
   document.head.append(css);
