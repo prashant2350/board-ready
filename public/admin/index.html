@@ -52,6 +52,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 .msg>div{flex:1;min-width:0}.msg p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
 .msg .muted{overflow-wrap:anywhere}.acts{display:flex;gap:6px;flex-wrap:wrap}.acts .ib{min-height:34px;font-size:12.5px}
 @media (max-width:820px){.cards{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}.st{grid-template-columns:minmax(0,1fr) 70px}.st .mid,.st .seen{display:none}.top{flex-wrap:wrap;border-radius:26px;padding:10px}.top b{width:100%}.top small{display:none}.seg{flex:1 0 100%}.seg button{flex:1;padding-inline:6px}.br{grid-template-columns:90px 1fr 36px}}
+.fm{display:grid;gap:10px;max-width:720px}.fm input,.fm textarea{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:inherit}.fm textarea{resize:vertical}
 </style></head><body><div class="wrap" id="app"></div>
 <script>
 const $=s=>document.querySelector(s),app=$('#app');
@@ -79,13 +80,13 @@ function draw(){
     <input name="id" placeholder="Admin ID" autocomplete="username" required><input name="password" type="password" placeholder="Password" autocomplete="current-password" required><div class="err" id="le" role="alert"></div><button class="btn">Log in</button></form>`;
     $('#lf').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),b=e.target.querySelector('button');b.disabled=true;
       try{const j=await api('/login',{method:'POST',body:JSON.stringify(f)});TOKEN=j.token;try{sessionStorage.setItem('br.admin',TOKEN)}catch(x){}draw()}catch(x){$('#le').textContent=x.message;b.disabled=false}};return}
-  app.innerHTML=`<header class="top glass"><b>BoardReady<small>Admin</small></b><div class="seg">${[['overview','Overview'],['students','Students'],['chat','Chat'],['activity','Activity']].map(([k,l])=>`<button data-t="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div><button class="ib" id="csv">Export CSV</button><button class="ib" id="out">Log out</button></header><main id="m" class="wrap"></main>`;
+  app.innerHTML=`<header class="top glass"><b>BoardReady<small>Admin</small></b><div class="seg">${[['overview','Overview'],['students','Students'],['chat','Chat'],['popup','Popup'],['activity','Activity']].map(([k,l])=>`<button data-t="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div><button class="ib" id="csv">Export CSV</button><button class="ib" id="out">Log out</button></header><main id="m" class="wrap"></main>`;
   app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw()});$('#out').onclick=logout;
   $('#csv').onclick=async()=>{try{const r=await fetch('/api/panel/export.csv',{headers:{Authorization:'Bearer '+TOKEN}});if(!r.ok)throw 0;const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='boardready-students.csv';a.click()}catch(e){alert('Could not export.')}};
   clearInterval(timer);load();timer=setInterval(()=>{if(!document.hidden&&!$('.veil')&&document.activeElement.tagName!=='INPUT'&&(tab==='chat'||++ticks%4===0))load(true)},5000)}
 
 const fail=x=>{$('#m').innerHTML=`<p class="glass panel err">${esc(x.message)}</p>`};
-async function load(quiet){try{tab==='overview'?await overview():tab==='students'?await students():tab==='chat'?await chat(quiet):await activity()}catch(x){if(TOKEN)fail(x)}}
+async function load(quiet){try{tab==='overview'?await overview():tab==='students'?await students():tab==='chat'?await chat(quiet):tab==='popup'?await popup(quiet):await activity()}catch(x){if(TOKEN)fail(x)}}
 
 async function overview(){const d=await api('/overview'),mx=Math.max(1,...d.days.map(x=>x.events));
   $('#m').innerHTML=`<div class="cards">${[['Students',d.total],['Online now',d.online],['Active today',d.active24h],['Active this week',d.active7d],['Joined in 7 days',d.new7],['Started ticking',d.started],['Average progress',d.avgPct+'%'],['Google sign-ins',d.google]].map(([l,v])=>`<div class="glass stat"><small>${l}</small><b>${v}</b></div>`).join('')}</div>
@@ -165,6 +166,25 @@ function actions(s,isPerson){const gone=!s.email;return`<div class="acts">
   ${gone?'':`<button class="ib" data-profile="${s.user}">Profile</button><button class="ib" data-mute="${s.user}" data-on="${s.muted?1:0}">${s.muted?'Unmute':'Mute for 24 hours'}</button>`}
   ${isPerson?'':`<button class="ib danger" data-del="${s.id}">Delete message</button>`}</div>`}
 
+async function popup(quiet){
+  if(quiet)return; // the page refreshes itself now and then; never wipe what the admin is typing
+  const a=await api('/announcement');
+  $('#m').innerHTML=`<section class="glass panel fm"><h3>Student popup</h3>
+    <p class="muted" style="margin:0">${a.active?`<b>Live</b> since ${full(a.publishedAt)}. Each student sees it once after logging in. Publish again to show a changed version to everyone again.`:'Not live. Students see no popup right now.'}</p>
+    <input id="pt" placeholder="Title, for example New on BoardReady! 🎉" maxlength="80" value="${esc(a.title)}">
+    <input id="pl" placeholder="One line under the title (optional)" maxlength="200" value="${esc(a.lead)}">
+    <textarea id="pi" rows="7" placeholder="One feature per line:  emoji | title | short text">${esc(a.items.map(i=>[i.icon,i.title,i.text].join(' | ')).join('\n'))}</textarea>
+    <input id="pb" placeholder="Button text (optional), for example Try it now" maxlength="40" value="${esc(a.button)}">
+    <input id="pk" placeholder="Button link (optional): #chat, #maths or https://..." maxlength="200" value="${esc(a.link)}">
+    <div class="acts"><button class="ib" id="pub" style="background:var(--accent);color:var(--afg)">Publish to students</button><button class="ib" id="sv">Save without publishing</button>${a.active?'<button class="ib danger" id="off">Stop showing</button>':''}</div>
+    <div id="pm" class="muted" role="status"></div></section>`;
+  const body=()=>({title:$('#pt').value,lead:$('#pl').value,button:$('#pb').value,link:$('#pk').value,
+    items:$('#pi').value.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(p=>p.length>1&&p[1]).map(([icon,title,...t])=>({icon,title,text:t.join(' | ')}))});
+  const send=async publish=>{try{await api('/announcement',{method:'PUT',body:JSON.stringify({...body(),publish})});$('#pm').textContent=publish?'Published. Students will see it the next time they open the site.':'Saved.';if(publish)setTimeout(()=>{if(tab==='popup')popup()},1200)}catch(x){$('#pm').textContent=x.message}};
+  $('#pub').onclick=()=>{if(confirm('Show this popup once to every student?'))send(true)};
+  $('#sv').onclick=()=>send(false);
+  if($('#off'))$('#off').onclick=async()=>{try{await api('/announcement/off',{method:'POST'});popup()}catch(x){$('#pm').textContent=x.message}};
+}
 async function activity(more){
   const q=`?type=${AF.type}${AF.before&&more?'&before='+AF.before:''}`,d=await api('/activity'+q);
   if(!more)AF.list=[];AF.list=[...(AF.list||[]),...d.events];AF.before=AF.list.length?AF.list[AF.list.length-1].id:'';

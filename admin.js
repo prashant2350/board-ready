@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
+const mongoose = require('mongoose');
 
 // chapter counts match the SUBJECTS list in public/index.html
 const SUBJ = [['hindi', 'Hindi', 28], ['english', 'English', 32], ['maths', 'Mathematics', 14], ['science', 'Science', 13], ['it', 'Information Technology', 12], ['sst', 'Social Science', 23]]
@@ -50,6 +51,44 @@ module.exports = function ({ app, User, Activity, JWT_SECRET, fail }) {
     catch { res.status(401).json({ error: 'Please log in again.' }); }
   };
   const P = '/api/panel';
+
+  // ---- Student popup ("What's new"): written in the Admin panel, shown to each student once per publish
+  const Announce = mongoose.models.Announcement || mongoose.model('Announcement', new mongoose.Schema({
+    _id: { type: String, default: 'current' },
+    title: String, lead: String, button: String, link: String,
+    items: [{ _id: false, icon: String, title: String, text: String }],
+    active: { type: Boolean, default: false }, version: String, publishedAt: Date
+  }, { versionKey: false }));
+  const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
+  const okLink = l => l === '' || /^(#[\w\-\/]*|\/[\w\-\/.]*|https:\/\/[^\s"'<>]+)$/.test(l);
+  const shape = a => ({ title: (a && a.title) || '', lead: (a && a.lead) || '', button: (a && a.button) || '', link: (a && a.link) || '',
+    items: ((a && a.items) || []).map(i => ({ icon: i.icon || '', title: i.title || '', text: i.text || '' })),
+    active: !!(a && a.active), version: (a && a.version) || '', publishedAt: (a && a.publishedAt) || null });
+
+  app.get('/api/announcement', async (req, res) => {           // public: students read the live popup here
+    res.set('Cache-Control', 'no-store');
+    try { const a = await Announce.findById('current'); res.json(a && a.active ? { ...shape(a), later: 'Maybe later' } : { active: false }); }
+    catch (e) { res.json({ active: false }); }
+  });
+  app.get(P + '/announcement', gate, async (req, res) => {
+    try { res.json(shape(await Announce.findById('current'))); } catch (e) { res.status(500).json({ error: 'Could not load the popup.' }); }
+  });
+  app.put(P + '/announcement', gate, async (req, res) => {     // save, and publish when publish:true
+    try {
+      const b = req.body || {}, title = clip(b.title, 80), link = clip(b.link, 200);
+      const items = (Array.isArray(b.items) ? b.items : []).slice(0, 8)
+        .map(i => ({ icon: clip(i && i.icon, 8), title: clip(i && i.title, 60), text: clip(i && i.text, 240) })).filter(i => i.title);
+      if (b.publish && !title) return res.status(400).json({ error: 'Add a title before publishing.' });
+      if (!okLink(link)) return res.status(400).json({ error: 'The link must start with # (a page of the site, for example #chat) or https://' });
+      const set = { title, lead: clip(b.lead, 200), items, button: clip(b.button, 40), link };
+      if (b.publish) Object.assign(set, { active: true, version: new Date().toISOString(), publishedAt: new Date() });
+      res.json(shape(await Announce.findByIdAndUpdate('current', { $set: set }, { upsert: true, new: true, setDefaultsOnInsert: true })));
+    } catch (e) { console.error(e); res.status(500).json({ error: 'Could not save. Please try again.' }); }
+  });
+  app.post(P + '/announcement/off', gate, async (req, res) => {
+    try { await Announce.findByIdAndUpdate('current', { $set: { active: false } }, { upsert: true, setDefaultsOnInsert: true }); res.json({ ok: true }); }
+    catch (e) { res.status(500).json({ error: 'Could not switch it off.' }); }
+  });
 
   app.get(P + '/overview', gate, async (req, res) => {
     try {
