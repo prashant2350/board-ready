@@ -4,6 +4,8 @@
      # Section heading
      = formula (shown in a highlighted box)
      - normal point
+     =* formula   /   -* point   (a star marks it as MORE IMPORTANT)
+     Formulas containing \ ^ _ { } are typeset as LaTeX (KaTeX). In points and table cells wrap maths in $...$
      | col | col |      (table row, the first row is the header)
    Loaded after ui.js: it adds a "Sheet" button to every chapter row and opens the sheet in a pop-up. */
 (function () {
@@ -22,9 +24,9 @@
       if (!ch) return;
       if (l.startsWith('# ')) { sec = { h: l.slice(2).trim(), r: [] }; out[ch].push(sec); return; }
       if (!sec) { sec = { h: '', r: [] }; out[ch].push(sec); }
-      if (l[0] === '=') sec.r.push({ k: 'f', t: l.slice(1).trim() });
+      if (l[0] === '=') { let t = l.slice(1).trim(); const i = t[0] === '*'; if (i) t = t.slice(1).trim(); sec.r.push({ k: 'f', t, i }); }
       else if (l[0] === '|') sec.r.push({ k: 't', c: l.replace(/^\||\|$/g, '').split('|').map((x) => x.trim()) });
-      else sec.r.push({ k: 'p', t: l.replace(/^-\s*/, '') });
+      else { let t = l.replace(/^-\s*/, ''); const i = t[0] === '*'; if (i) t = t.slice(1).trim(); sec.r.push({ k: 'p', t, i }); }
     });
     return out;
   }
@@ -35,14 +37,36 @@
   window.hasSheet = (id, ch) => !!sheetsOf(id)[ch];
   window.sheetStats = () => Object.keys(RAW()).map((id) => [id, Object.keys(sheetsOf(id)).length]);
 
-  function body(secs, hi) {
+  /* maths: LaTeX via KaTeX (loaded once from cdnjs, with mhchem for chemical equations) */
+  const isTex = (t) => /[\\^_{}]/.test(t);
+  const inline = (s) => { const p = String(s).split('$'); return p.length % 2 === 0 ? esc(s) : p.map((x, i) => (i % 2 ? `<span data-tex="${esc(x)}">${esc(x)}</span>` : esc(x))).join(''); };
+  let kt = null;
+  function loadKatex() {
+    if (window.katex) return Promise.resolve();
+    if (kt) return kt;
+    const B = 'https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/';
+    kt = new Promise((ok) => {
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = B + 'katex.min.css'; document.head.append(l);
+      const a = document.createElement('script'); a.src = B + 'katex.min.js';
+      a.onload = () => { const m = document.createElement('script'); m.src = B + 'contrib/mhchem.min.js'; m.onload = ok; m.onerror = ok; document.head.append(m); };
+      a.onerror = ok; document.head.append(a);
+    });
+    return kt;
+  }
+  function typeset(root) {
+    if (!window.katex) return;
+    root.querySelectorAll('[data-tex]').forEach((n) => { try { katex.render(n.dataset.tex, n, { displayMode: n.tagName === 'DIV', throwOnError: false, strict: 'ignore' }); } catch (e) {} });
+  }
+
+  function body(secs) {
     return secs.map((s) => {
       let html = '', tbl = null;
-      const flush = () => { if (tbl) { html += `<div class="sh-tw"><table>${tbl.map((r, i) => `<tr>${r.map((c) => `<${i ? 'td' : 'th'}>${esc(c)}</${i ? 'td' : 'th'}>`).join('')}</tr>`).join('')}</table></div>`; tbl = null; } };
+      const flush = () => { if (tbl) { html += `<div class="sh-tw"><table>${tbl.map((r, i) => `<tr>${r.map((c) => `<${i ? 'td' : 'th'}>${inline(c)}</${i ? 'td' : 'th'}>`).join('')}</tr>`).join('')}</table></div>`; tbl = null; } };
       s.r.forEach((x) => {
         if (x.k === 't') { (tbl = tbl || []).push(x.c); return; }
         flush();
-        html += x.k === 'f' ? `<div class="sh-f">${esc(x.t)}</div>` : `<p>${esc(x.t)}</p>`;
+        if (x.k === 'f') { const tx = isTex(x.t); html += `<div class="sh-f ${tx ? 'tex' : 'plain'}${x.i ? ' imp' : ''}"${tx ? ` data-tex="${esc(x.t)}"` : ''}>${esc(x.t)}</div>`; }
+        else html += `<p${x.i ? ' class="imp"' : ''}>${inline(x.t)}</p>`;
       });
       flush();
       return `<section>${s.h ? `<h3>${esc(s.h)}</h3>` : ''}${html}</section>`;
@@ -52,6 +76,7 @@
   function openSheet(sid, ch) {
     const secs = sheetsOf(sid)[ch];
     if (!secs) return;
+    const imp = secs.some((x) => x.r.some((y) => y.i));
     const sub = (typeof SUBJECTS !== 'undefined' ? SUBJECTS : []).find((x) => x.id === sid) || {};
     close();
     const el = document.createElement('div');
@@ -59,13 +84,22 @@
     el.className = 'sh-back';
     el.innerHTML = `<div class="sh" role="dialog" aria-modal="true" aria-label="${esc(ch)} sheet">
       <div class="sh-top"><div><small>${esc(NOTES[sid] || 'Quick revision sheet')} · ${esc(sub.name || '')}</small><h2 class="${sub.hi ? 'hi' : ''}">${esc(ch)}</h2></div>
-      <div class="sh-btns"><button type="button" class="ghost" id="shprint">Print</button><button type="button" class="ghost" id="shx" aria-label="Close">✕</button></div></div>
+      <div class="sh-btns">${imp ? '<button type="button" class="ghost" id="shimp" aria-pressed="false">★ Important only</button>' : ''}<button type="button" class="ghost" id="shprint">Print</button><button type="button" class="ghost" id="shx" aria-label="Close">✕</button></div></div>
+      ${imp ? '<p class="sh-leg">★ marks the formulas and points that are asked most often in board exams.</p>' : ''}
       <div class="sh-body ${sub.hi ? 'hi' : ''}">${body(secs)}</div>
       <p class="sh-foot">Made for quick revision. Always cross-check with your NCERT book and teacher.</p></div>`;
     document.body.append(el);
     document.body.classList.add('sh-open');
     el.addEventListener('click', (e) => { if (e.target === el || e.target.id === 'shx') close(); });
     el.querySelector('#shprint').onclick = () => window.print();
+    const ib = el.querySelector('#shimp');
+    if (ib) ib.onclick = () => {
+      const on = ib.getAttribute('aria-pressed') !== 'true';
+      ib.setAttribute('aria-pressed', String(on)); ib.classList.toggle('on', on);
+      const b = el.querySelector('.sh-body'); b.classList.toggle('only-imp', on);
+      b.querySelectorAll('section').forEach((x) => { x.style.display = on && !x.querySelector('.imp') ? 'none' : ''; });
+    };
+    loadKatex().then(() => typeset(el));
     el.querySelector('#shx').focus();
     try { if (window.track) window.track('open_chapter', sid + '|' + ch + '|sheet'); } catch (e) {}
   }
@@ -111,7 +145,17 @@
 .sh-body section{display:grid;gap:6px}
 .sh-body p{margin:0;padding-left:16px;position:relative;font-size:14.5px}
 .sh-body p::before{content:"";position:absolute;left:3px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
-.sh-f{background:var(--glass-strong);border:1px solid var(--line);border-radius:12px;padding:9px 13px;font:600 14.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.sh-f{background:var(--glass-strong);border:1px solid var(--line);border-radius:12px;padding:10px 14px;overflow-x:auto;overflow-wrap:anywhere}
+.sh-f.plain{font:500 17px/1.6 "Cambria Math","STIX Two Math","Latin Modern Math","Times New Roman",serif}
+.sh-f.tex{font-size:15.5px}.sh-f .katex-display{margin:0;text-align:left}.sh-f .katex-display>.katex{text-align:left}
+.sh-f.imp{border-left:4px solid var(--accent)}
+.sh-f.imp::before{content:"★ MORE IMPORTANT";display:block;font:700 10.5px var(--f-head,inherit);letter-spacing:.08em;color:var(--accent);margin-bottom:3px}
+.sh-body p.imp{font-weight:600}.sh-body p.imp::before{content:"★";background:none;width:auto;height:auto;top:1px;left:0;color:var(--accent);font-size:13px;border-radius:0}
+.sh-body p.imp{padding-left:20px}
+.sh-leg{margin:10px 0 0;font-size:12.5px;color:var(--muted)}
+.sh-btns .ghost.on{background:var(--accent);color:var(--accent-fg)}
+.sh-body.only-imp .sh-tw,.sh-body.only-imp p:not(.imp),.sh-body.only-imp .sh-f:not(.imp){display:none}
+.sh-body p .katex{font-size:1.05em}
 .sh-tw{overflow-x:auto}.sh-tw table{border-collapse:collapse;font-size:13.5px;min-width:100%}
 .sh-tw th,.sh-tw td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}.sh-tw th{background:var(--glass-strong)}
 .sh-foot{font-size:12px;color:var(--muted);margin:14px 0 0}
@@ -120,4 +164,5 @@ body.sh-open{overflow:hidden}
 @media print{body.sh-open>*:not(#shmod){display:none!important}.sh-back{position:static;background:none;display:block;padding:0;backdrop-filter:none}.sh{max-height:none;overflow:visible;box-shadow:none;border:0;background:#fff;color:#000}.sh *{color:#000!important;background:transparent!important}.sh-f{border:1px solid #999}.sh-btns{display:none}.sh-top{position:static}}
 `;
   document.head.append(css);
+  setTimeout(loadKatex, 1500);
 })();
