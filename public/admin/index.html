@@ -80,13 +80,18 @@ function draw(){
     <input name="id" placeholder="Admin ID" autocomplete="username" required><input name="password" type="password" placeholder="Password" autocomplete="current-password" required><div class="err" id="le" role="alert"></div><button class="btn">Log in</button></form>`;
     $('#lf').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),b=e.target.querySelector('button');b.disabled=true;
       try{const j=await api('/login',{method:'POST',body:JSON.stringify(f)});TOKEN=j.token;try{sessionStorage.setItem('br.admin',TOKEN)}catch(x){}draw()}catch(x){$('#le').textContent=x.message;b.disabled=false}};return}
-  app.innerHTML=`<header class="top glass"><b>BoardReady<small>Admin</small></b><div class="seg">${[['overview','Overview'],['students','Students'],['chat','Chat'],['popup','Popup'],['activity','Activity']].map(([k,l])=>`<button data-t="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div><button class="ib" id="csv">Export CSV</button><button class="ib" id="out">Log out</button></header><main id="m" class="wrap"></main>`;
+  app.innerHTML=`<header class="top glass"><b>BoardReady<small>Admin</small></b><div class="seg">${[['overview','Overview'],['students','Students'],['juniors','Juniors'],['chat','Chat'],['popup','Popup'],['activity','Activity']].map(([k,l])=>`<button data-t="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div><button class="ib" id="csv">Export CSV</button><button class="ib" id="out">Log out</button></header><main id="m" class="wrap"></main>`;
   app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw()});$('#out').onclick=logout;
   $('#csv').onclick=async()=>{try{const r=await fetch('/api/panel/export.csv',{headers:{Authorization:'Bearer '+TOKEN}});if(!r.ok)throw 0;const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='boardready-students.csv';a.click()}catch(e){alert('Could not export.')}};
   clearInterval(timer);load();timer=setInterval(()=>{if(!document.hidden&&!$('.veil')&&document.activeElement.tagName!=='INPUT'&&(tab==='chat'||++ticks%4===0))load(true)},5000)}
 
 const fail=x=>{$('#m').innerHTML=`<p class="glass panel err">${esc(x.message)}</p>`};
-async function load(quiet){try{tab==='overview'?await overview():tab==='students'?await students():tab==='chat'?await chat(quiet):tab==='popup'?await popup(quiet):await activity()}catch(x){if(TOKEN)fail(x)}}
+async function load(quiet){try{tab==='overview'?await overview():tab==='students'?await students():tab==='juniors'?await juniors():tab==='chat'?await chat(quiet):tab==='popup'?await popup(quiet):await activity()}catch(x){if(TOKEN)fail(x)}}
+
+async function juniors(){const d=await api('/juniors');
+  const res=r=>`${esc(r.test)}: ${r.score==null?'not submitted':r.score+' / '+r.total}`;
+  $('#m').innerHTML=[3,4].map(c=>`<section class="glass panel"><h3>Class ${c} students</h3>${d.students.filter(s=>s.level===c).map(s=>`<div class="ev"><div style="min-width:0"><b>${esc(s.name)}</b><small>${esc(s.username)}</small><small>${s.results.map(res).join('<br>')||'No test started'}</small></div></div>`).join('')||'<p class="muted">No students yet.</p>'}</section>`).join('')
+  +`<section class="glass panel"><h3>Tests</h3>${d.tests.map(t=>`<div class="ev"><div><b>${esc(t.title)}</b><small>Class ${t.level}, ${esc(t.subject)}, ${t.questions} questions</small></div></div>`).join('')||'<p class="muted">No tests yet.</p>'}</section>`}
 
 async function overview(){const d=await api('/overview'),mx=Math.max(1,...d.days.map(x=>x.events));
   $('#m').innerHTML=`<div class="cards">${[['Students',d.total],['Online now',d.online],['Active today',d.active24h],['Active this week',d.active7d],['Joined in 7 days',d.new7],['Started ticking',d.started],['Average progress',d.avgPct+'%'],['Google sign-ins',d.google]].map(([l,v])=>`<div class="glass stat"><small>${l}</small><b>${v}</b></div>`).join('')}</div>

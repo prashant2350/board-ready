@@ -52,6 +52,20 @@ module.exports = function ({ app, User, Activity, JWT_SECRET, fail }) {
   };
   const P = '/api/panel';
 
+  // ---- Class 3 and 4 (collections written by junior-api)
+  app.get(P + '/juniors', gate, async (req, res) => {
+    try {
+      const all = name => mongoose.connection.db.collection(name).find({}, { projection: { password_hash: 0 } }).toArray();
+      const [students, tests, questions, attempts] = await Promise.all(['junior_students', 'junior_tests', 'junior_questions', 'junior_attempts'].map(all));
+      res.json({
+        students: students.map(s => ({ name: s.name, username: s.username, level: s.class_level,
+          results: attempts.filter(a => String(a.student_id) === String(s._id)).map(a => ({ test: (tests.find(t => t._id === a.test_id) || {}).title || 'Test ' + a.test_id, score: a.score,
+            total: questions.filter(q => q.test_id === a.test_id).length })) })),
+        tests: tests.map(t => ({ id: t._id, title: t.title, level: t.class_level, subject: t.subject, questions: questions.filter(q => q.test_id === t._id).length }))
+      });
+    } catch (e) { fail(res, e); }
+  });
+
   // ---- Student popup ("What's new"): written in the Admin panel, shown to each student once per publish
   const Announce = mongoose.models.Announcement || mongoose.model('Announcement', new mongoose.Schema({
     _id: { type: String, default: 'current' },

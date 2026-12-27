@@ -1,6 +1,5 @@
 fastapi[standard]
-sqlalchemy
-psycopg2-binary
+pymongo[srv]
 python-dotenv
 pyjwt
 bcrypt
