@@ -30,6 +30,7 @@ label.right{border:2px solid var(--good)}label.wrong{border:2px solid var(--bad)
 <main id="app"></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="/junior/format.js"></script>
 <script>
 const app = document.getElementById('app'), store = sessionStorage;
 let timer;
@@ -87,15 +88,15 @@ async function tests() {
 }
 
 function question(q, i, chosen, onPick) {
-  const box = card(el('b', `Question ${i + 1}`), el('div', q.question));
+  const box = card(el('b', `Question ${i + 1}`), el('div', pretty(q.question)));
   q.options.forEach((text, n) => {
     const row = el('label', null, { className: 'opt' });
-    row.append(el('input', null, { type: 'radio', name: 'q' + q.id, checked: chosen === n, disabled: !onPick, onchange: () => onPick(n) }), el('span', text));
+    row.append(el('input', null, { type: 'radio', name: 'q' + q.id, checked: chosen === n, disabled: !onPick, onchange: () => onPick(n) }), el('span', pretty(text)));
     if (!onPick && n === q.correct) { row.classList.add('right'); row.append(el('b', 'Correct answer')); }
     else if (!onPick && n === chosen) { row.classList.add('wrong'); row.append(el('b', 'Your answer')); }
     box.append(row);
   });
-  if (!onPick && q.explanation) box.append(el('p', q.explanation));
+  if (!onPick && q.explanation) box.append(el('p', pretty(q.explanation)));
 }
 
 async function take(id) {

@@ -54,6 +54,10 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 @media (max-width:820px){.cards{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}.st{grid-template-columns:minmax(0,1fr) 70px}.st .mid,.st .seen{display:none}.top{flex-wrap:wrap;border-radius:26px;padding:10px}.top b{width:100%}.top small{display:none}.seg{flex:1 0 100%}.seg button{flex:1;padding-inline:6px}.br{grid-template-columns:90px 1fr 36px}}
 .fm{display:grid;gap:10px;max-width:720px}.fm input,.fm textarea{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:inherit}.fm textarea{resize:vertical}
 </style></head><body><div class="wrap" id="app"></div>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="/junior/format.js"></script>
 <script>
 const $=s=>document.querySelector(s),app=$('#app');
 let TOKEN=null;try{TOKEN=sessionStorage.getItem('br.admin')}catch(e){}
@@ -86,12 +90,41 @@ function draw(){
   clearInterval(timer);load();timer=setInterval(()=>{if(!document.hidden&&!$('.veil')&&document.activeElement.tagName!=='INPUT'&&(tab==='chat'||++ticks%4===0))load(true)},5000)}
 
 const fail=x=>{$('#m').innerHTML=`<p class="glass panel err">${esc(x.message)}</p>`};
-async function load(quiet){try{tab==='overview'?await overview():tab==='students'?await students():tab==='juniors'?await juniors():tab==='chat'?await chat(quiet):tab==='popup'?await popup(quiet):await activity()}catch(x){if(TOKEN)fail(x)}}
+async function load(quiet){try{tab==='overview'?await overview():tab==='students'?await students():tab==='juniors'?await juniors(quiet):tab==='chat'?await chat(quiet):tab==='popup'?await popup(quiet):await activity()}catch(x){if(TOKEN)fail(x)}}
 
-async function juniors(){const d=await api('/juniors');
+async function junior(path,method,body){const r=await fetch('/api/junior'+path,{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+TOKEN},body:JSON.stringify(body)});
+  if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(typeof j.detail==='string'?j.detail:'Could not save. Check every box and try again.')}}
+let JQ={test:'',note:''};
+async function juniors(quiet){if(quiet)return;const d=await api('/juniors'),next=l=>Math.max(0,...l.map(x=>x.id))+1;
   const res=r=>`${esc(r.test)}: ${r.score==null?'not submitted':r.score+' / '+r.total}`;
-  $('#m').innerHTML=[3,4].map(c=>`<section class="glass panel"><h3>Class ${c} students</h3>${d.students.filter(s=>s.level===c).map(s=>`<div class="ev"><div style="min-width:0"><b>${esc(s.name)}</b><small>${esc(s.username)}</small><small>${s.results.map(res).join('<br>')||'No test started'}</small></div></div>`).join('')||'<p class="muted">No students yet.</p>'}</section>`).join('')
-  +`<section class="glass panel"><h3>Tests</h3>${d.tests.map(t=>`<div class="ev"><div><b>${esc(t.title)}</b><small>Class ${t.level}, ${esc(t.subject)}, ${t.questions} questions</small></div></div>`).join('')||'<p class="muted">No tests yet.</p>'}</section>`}
+  const cls='<select name="class_level" aria-label="Class"><option value="3">Class 3</option><option value="4">Class 4</option></select>';
+  const inp=(n,ph,extra='required')=>`<input name="${n}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" ${extra}>`;
+  const form=(id,title,inner,btn)=>`<section class="glass panel"><h3>${title}</h3><form class="fm" id="${id}">${inner}<button class="btn">${btn}</button><div class="err" role="alert"></div></form></section>`;
+  $('#m').innerHTML=`<p role="status">${esc(JQ.note)}</p>`
+  +form('js','Add a student',inp('name','Child’s name')+inp('username','Username')+inp('password','Password')+cls,'Add student')
+  +form('jt','Add a test',inp('title','Test title')+inp('subject','Subject, for example Maths and Science')+cls+inp('minutes','Minutes','type="number" min="1" value="30" required'),'Add test')
+  +(d.tests.length?form('jq','Add a question',`<select name="test_id" aria-label="Test">${d.tests.map(t=>`<option value="${t.id}">Class ${t.level}: ${esc(t.title)}</option>`).join('')}</select>
+    <textarea name="question" rows="3" placeholder="Type the question, for example: What is 1/2 of 10?" aria-label="Question" required></textarea><small class="muted">Choose the dot beside the correct option.</small>
+    ${[0,1,2,3].map(n=>`<div style="display:flex;gap:8px;align-items:center"><input type="radio" name="correct" value="${n}" style="width:auto" aria-label="Option ${n+1} is correct" required>${inp('o'+n,'Option '+(n+1),n<2?'required':'')}</div>`).join('')}
+    ${inp('explanation','Explanation (optional)','')}<b>Student will see</b><div id="jp"></div>`,'Save question'):'<p class="muted">Add a test before adding questions.</p>')
+  +`<section class="glass panel"><h3>Tests and questions</h3>${d.tests.map(t=>`<h3>Class ${t.level}: ${esc(t.title)} (${t.questions})</h3>${d.questions.filter(q=>q.test_id===t.id).map((q,i)=>`<div class="ev"><div class="jm" style="min-width:0"><b>${i+1}. ${esc(pretty(q.question))}</b><small>${q.options.map((o,n)=>esc(pretty(o))+(n===q.correct?' ✓':'')).join(' | ')}</small></div><button class="ib" data-q="${q.id}">Edit</button></div>`).join('')}`).join('')||'<p class="muted">No tests yet.</p>'}</section>`
+  +[3,4].map(c=>`<section class="glass panel"><h3>Class ${c} students</h3>${d.students.filter(s=>s.level===c).map(s=>`<div class="ev"><div style="min-width:0"><b>${esc(s.name)}</b><small>${esc(s.username)}</small><small>${s.results.map(res).join('<br>')||'No test started'}</small></div></div>`).join('')||'<p class="muted">No students yet.</p>'}</section>`).join('');
+  const math=el=>window.renderMathInElement&&renderMathInElement(el,{delimiters:[{left:'$',right:'$',display:false}],throwOnError:false});
+  document.querySelectorAll('.jm').forEach(math);
+  const save=(f,fn,note)=>{if(f)f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('.btn');b.disabled=true;
+    try{await fn(Object.fromEntries(new FormData(f)));JQ.note=note;await juniors()}catch(x){f.querySelector('.err').textContent=x.message;b.disabled=false}}};
+  save($('#js'),v=>junior('/students','POST',{...v,username:v.username.trim(),class_level:+v.class_level}),'Student added.');
+  save($('#jt'),v=>junior('/tests','POST',{...v,id:next(d.tests),class_level:+v.class_level,minutes:+v.minutes}),'Test added.');
+  const q=$('#jq');if(!q)return;let editing=null;const F=q.elements;
+  if(d.tests.some(t=>String(t.id)===JQ.test))F.test_id.value=JQ.test;
+  const preview=()=>{const box=$('#jp');box.textContent=[F.question.value,...[0,1,2,3].map(n=>F['o'+n].value)].filter(Boolean).map(pretty).join('\n');box.style.whiteSpace='pre-line';math(box)};
+  q.oninput=preview;
+  save(q,v=>{const opts=[0,1,2,3].map(n=>({n,t:v['o'+n].trim()})).filter(o=>o.t),correct=opts.findIndex(o=>o.n===+v.correct);
+    if(correct<0)throw new Error('The correct option is empty.');JQ.test=v.test_id;
+    const body={id:editing??next(d.questions),test_id:+v.test_id,question:v.question.trim(),options:opts.map(o=>o.t),correct,explanation:v.explanation.trim()};
+    return editing==null?junior('/questions','POST',body):junior('/questions/'+editing,'PUT',body)},'Question saved.');
+  document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const x=d.questions.find(y=>y.id===+b.dataset.q);editing=x.id;
+    F.test_id.value=x.test_id;F.question.value=x.question;[0,1,2,3].forEach(n=>F['o'+n].value=x.options[n]||'');F.correct.value=x.correct;F.explanation.value=x.explanation||'';preview();q.scrollIntoView()});}
 
 async function overview(){const d=await api('/overview'),mx=Math.max(1,...d.days.map(x=>x.events));
   $('#m').innerHTML=`<div class="cards">${[['Students',d.total],['Online now',d.online],['Active today',d.active24h],['Active this week',d.active7d],['Joined in 7 days',d.new7],['Started ticking',d.started],['Average progress',d.avgPct+'%'],['Google sign-ins',d.google]].map(([l,v])=>`<div class="glass stat"><small>${l}</small><b>${v}</b></div>`).join('')}</div>
