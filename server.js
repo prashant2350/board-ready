@@ -64,6 +64,7 @@ app.get('/healthz', (req, res) => res.type('text').send('ok'));
 // Connect lazily and reuse the connection. Works for a normal server and for serverless (Vercel).
 let dbReady = null;
 const connectDb = () => dbReady || (dbReady = mongoose.connect(MONGODB_URI).catch(e => { dbReady = null; throw e; }));
+require('./junior-proxy')(app, rateLimit); 
 app.use('/api', async (req, res, next) => {
   try { await connectDb(); next(); }
   catch (e) { console.error('MongoDB connection failed:', e.message); res.status(503).json({ error: 'Database unavailable. Please try again.' }); }
