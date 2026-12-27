@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BoardReady Juniors</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:#eef0f3;--orb1:#b9bfca;--orb2:#a8b0bd;--fg:#14213d;--accent:#23262d;--afg:#fff;--glass:rgba(255,255,255,.52);--edge:rgba(255,255,255,.85);--line:rgba(20,33,61,.12);--shadow:0 10px 34px rgba(40,60,120,.16);--good:#0d7a55;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0f12;--orb1:#666a70;--orb2:#5c6168;--fg:#eaf0ff;--accent:#e8eaf0;--afg:#10131c;--glass:rgba(255,255,255,.07);--edge:rgba(255,255,255,.18);--line:rgba(255,255,255,.14);--shadow:0 10px 34px rgba(0,0,0,.4);--good:#4fd8a8;--bad:#ff9b93}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 Inter,system-ui,sans-serif;min-height:100vh}
+body::before,body::after{content:"";position:fixed;z-index:-1;width:46vmax;height:46vmax;border-radius:50%;filter:blur(60px);background:var(--orb1);top:-14vmax;left:-10vmax}
+body::after{background:var(--orb2);top:auto;left:auto;bottom:-14vmax;right:-10vmax}
+main{max-width:680px;margin:auto;padding:14px}
+h1,h2{font-family:Outfit,system-ui,sans-serif;line-height:1.2;margin:0 0 10px}
+.glass{background:var(--glass);border:1px solid var(--edge);border-radius:22px;box-shadow:var(--shadow);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:16px;margin-bottom:14px;overflow-x:auto}
+nav{display:flex;flex-wrap:wrap;gap:6px;border-radius:999px;padding:8px}
+button,input{font:inherit;color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:10px 16px;background:var(--glass)}
+button{font-weight:600;cursor:pointer}
+.on{background:var(--accent);color:var(--afg)}
+input:not([type=radio]){display:block;width:100%;margin-bottom:10px}
+label.opt{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px}
+label.opt:has(:checked){border-color:var(--accent)}
+label.right{border:2px solid var(--good)}label.wrong{border:2px solid var(--bad)}
+.time{position:sticky;top:8px;z-index:2;font-weight:600}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+const level = +location.pathname.match(/class-(\d)/)?.[1] || 3;
+const app = document.getElementById('app'), store = sessionStorage;
+let timer;
+const el = (tag, text, props) => { const e = Object.assign(document.createElement(tag), props); if (text != null) e.textContent = text; return e; };
+const card = (...kids) => { const c = el('section', null, { className: 'glass' }); c.append(...kids); app.append(c); return c; };
+const maths = () => renderMathInElement(app, { delimiters: [{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}], throwOnError: false });
+const logout = () => { store.clear(); login(); };
+
+async function api(path, body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (store.token) headers.Authorization = 'Bearer ' + store.token;
+  const r = await fetch('/api/junior' + path, { headers, ...(body && { method: 'POST', body: JSON.stringify(body) }) });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && store.token) { logout(); throw new Error('Please log in again.'); }
+  if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Try again.');
+  return data;
+}
+
+function login() {
+  clearInterval(timer); app.replaceChildren();
+  const user = el('input', null, { placeholder: 'Username', autocomplete: 'username', ariaLabel: 'Username' });
+  const pass = el('input', null, { type: 'password', placeholder: 'Password', autocomplete: 'current-password', ariaLabel: 'Password' });
+  const msg = el('p', '', { role: 'alert' });
+  const form = el('form');
+  form.append(user, pass, el('button', 'Log in', { className: 'on' }), msg);
+  form.onsubmit = async e => {
+    e.preventDefault(); msg.textContent = 'Logging in';
+    try {
+      const d = await api('/login', { username: user.value.trim(), password: pass.value });
+      Object.assign(store, { token: d.token, name: d.name, level: d.class_level });
+      if (d.class_level !== level) location.href = '/class-' + d.class_level; else tests();
+    } catch (err) { msg.textContent = err.message; }
+  };
+  card(el('h1', `Class ${level} tests`), form);
+}
+
+function shell(tab) {
+  clearInterval(timer); app.replaceChildren();
+  const nav = el('nav', null, { className: 'glass' });
+  [['Tests', tests], ['All questions', review]].forEach(([name, go]) => nav.append(el('button', name, { className: name === tab ? 'on' : '', onclick: go })));
+  nav.append(el('button', 'Log out', { onclick: logout }));
+  app.append(nav);
+}
+const fail = (err, retry) => { if (store.token) card(el('p', err.message), el('button', 'Try again', { onclick: retry })); };
+
+async function tests() {
+  shell('Tests');
+  try {
+    const list = await api('/tests');
+    card(el('h1', 'Hello, ' + store.name));
+    if (!list.length) card(el('p', 'No tests yet. Check back soon.'));
+    list.forEach(t => card(el('h2', t.title), el('p', `${t.subject}, ${t.question_count} questions, ${t.minutes} minutes`),
+      t.submitted ? el('b', `Done. You scored ${t.score} out of ${t.question_count}`) : el('button', 'Start or continue', { className: 'on', onclick: () => take(t.id) })));
+  } catch (err) { fail(err, tests); }
+}
+
+function question(q, i, chosen, onPick) {
+  const box = card(el('b', `Question ${i + 1}`), el('div', q.question));
+  q.options.forEach((text, n) => {
+    const row = el('label', null, { className: 'opt' });
+    row.append(el('input', null, { type: 'radio', name: 'q' + q.id, checked: chosen === n, disabled: !onPick, onchange: () => onPick(n) }), el('span', text));
+    if (!onPick && n === q.correct) { row.classList.add('right'); row.append(el('b', 'Correct answer')); }
+    else if (!onPick && n === chosen) { row.classList.add('wrong'); row.append(el('b', 'Your answer')); }
+    box.append(row);
+  });
+  if (!onPick && q.explanation) box.append(el('p', q.explanation));
+}
+
+async function take(id) {
+  clearInterval(timer); app.replaceChildren(); card(el('p', 'Loading your test'));
+  let t;
+  try { t = await api('/tests/' + id); } catch (err) { shell('Tests'); return fail(err, () => take(id)); }
+  const key = 'answers' + id, answers = JSON.parse(store[key] || '{}'), end = Date.now() + t.seconds_left * 1000;
+  let sending = false;
+  app.replaceChildren();
+  const clock = card(); clock.classList.add('time');
+  t.questions.forEach((q, i) => question(q, i, answers[q.id], n => { answers[q.id] = n; store[key] = JSON.stringify(answers); }));
+  const btn = el('button', 'Submit test', { className: 'on', onclick: submit });
+  const msg = el('p', '', { role: 'alert' });
+  card(btn, msg); maths();
+  async function submit() {
+    if (sending) return;
+    sending = true; btn.disabled = true; msg.textContent = 'Saving your answers';
+    try { await api(`/tests/${id}/submit`, { answers }); store.removeItem(key); if (store.token) review(); }
+    catch (err) { sending = false; btn.disabled = false; msg.textContent = err.message; }
+  }
+  let auto = false;
+  const tickClock = () => {
+    const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    clock.textContent = `${t.title}: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`;
+    if (!s && !auto) { auto = true; submit(); }
+  };
+  timer = setInterval(tickClock, 500); tickClock();
+}
+
+async function review() {
+  shell('All questions');
+  try {
+    const list = await api('/questions');
+    if (!list.length) card(el('p', 'Finish a test to see its questions and answers here.'));
+    list.forEach((q, i) => question(q, i, q.chosen));
+    maths();
+  } catch (err) { fail(err, review); }
+}
+
+store.token && +store.level === level ? tests() : login();
+</script>
+</body>
+</html>
