@@ -31,7 +31,6 @@ label.right{border:2px solid var(--good)}label.wrong{border:2px solid var(--bad)
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script>
-const level = +location.pathname.match(/class-(\d)/)?.[1] || 3;
 const app = document.getElementById('app'), store = sessionStorage;
 let timer;
 const el = (tag, text, props) => { const e = Object.assign(document.createElement(tag), props); if (text != null) e.textContent = text; return e; };
@@ -61,10 +60,10 @@ function login() {
     try {
       const d = await api('/login', { username: user.value.trim(), password: pass.value });
       Object.assign(store, { token: d.token, name: d.name, level: d.class_level });
-      if (d.class_level !== level) location.href = '/class-' + d.class_level; else tests();
+      tests();
     } catch (err) { msg.textContent = err.message; }
   };
-  card(el('h1', `Class ${level} tests`), form);
+  card(el('h1', 'Class 3 and 4 tests'), form);
 }
 
 function shell(tab) {
@@ -80,7 +79,7 @@ async function tests() {
   shell('Tests');
   try {
     const list = await api('/tests');
-    card(el('h1', 'Hello, ' + store.name));
+    card(el('h1', 'Hello, ' + store.name), el('p', 'Class ' + store.level));
     if (!list.length) card(el('p', 'No tests yet. Check back soon.'));
     list.forEach(t => card(el('h2', t.title), el('p', `${t.subject}, ${t.question_count} questions, ${t.minutes} minutes`),
       t.submitted ? el('b', `Done. You scored ${t.score} out of ${t.question_count}`) : el('button', 'Start or continue', { className: 'on', onclick: () => take(t.id) })));
@@ -136,7 +135,7 @@ async function review() {
   } catch (err) { fail(err, review); }
 }
 
-store.token && +store.level === level ? tests() : login();
+store.token ? tests() : login();
 </script>
 </body>
 </html>
