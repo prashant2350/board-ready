@@ -64,11 +64,12 @@ app.get('/healthz', (req, res) => res.type('text').send('ok'));
 // Connect lazily and reuse the connection. Works for a normal server and for serverless (Vercel).
 let dbReady = null;
 const connectDb = () => dbReady || (dbReady = mongoose.connect(MONGODB_URI).catch(e => { dbReady = null; throw e; }));
-require('./junior-proxy')(app, rateLimit); // Class 3 and 4 tests (FastAPI). Must stay above the MongoDB check
 app.use('/api', async (req, res, next) => {
   try { await connectDb(); next(); }
   catch (e) { console.error('MongoDB connection failed:', e.message); res.status(503).json({ error: 'Database unavailable. Please try again.' }); }
 });
+
+require('./junior')({ app, rateLimit, JWT_SECRET }); // Class 3 and 4 tests; below the MongoDB connection check
 
 const sign = u => jwt.sign({ id: u.id }, JWT_SECRET, { expiresIn: '60d' });
 const SUBJECT_IDS = ['hindi', 'english', 'maths', 'science', 'it', 'sst'];

@@ -1,8 +1,10 @@
 services:
   - type: web
     name: boardready
-    runtime: docker
+    runtime: node
     plan: free
+    buildCommand: npm install
+    startCommand: npm start
     healthCheckPath: /healthz
     envVars:
       - key: MONGODB_URI
